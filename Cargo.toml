@@ -1,0 +1,28 @@
+[package]
+name = "bestow"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+description = "Let AI agents use your secrets without ever seeing them: type once in a popup, piped straight to the command."
+license = "Apache-2.0"
+repository = "https://github.com/deepnwide/bestow"
+readme = "README.md"
+keywords = ["secrets", "ai-agents", "claude-code", "askpass", "security"]
+categories = ["command-line-utilities", "authentication"]
+
+[[bin]]
+name = "bestow"
+path = "src/main.rs"
+
+[features]
+default = ["phone"]
+# Phone approval through the relay (pairing, sealed messages).
+# Build without it for a zero-dependency, popup-only bestow:
+#   cargo install --git https://github.com/deepnwide/bestow --no-default-features
+phone = ["dep:serde"]
+
+[dependencies]
+serde = { version = "1", features = ["derive"], optional = true }
+
+[dev-dependencies]
+serde_json = "1"

@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>bestow — let your AI agent use secrets without seeing them</title>
+<meta name="description" content="Type a secret once in a popup. bestow pipes it straight to the command that needs it, never into your AI agent's context.">
+<meta property="og:title" content="bestow">
+<meta property="og:description" content="Let your AI agent use secrets without ever seeing them.">
+<meta property="og:image" content="https://deepnwide.github.io/bestow/img/social-preview.png">
+<meta property="og:url" content="https://deepnwide.github.io/bestow/">
+<meta name="twitter:card" content="summary_large_image">
+<style>
+  :root {
+    --bg: #0d1117; --panel: #161b22; --line: #30363d; --text: #e6edf3;
+    --muted: #8b949e; --accent: #58a6ff; --ok: #7ee787; --warn: #f2cc60;
+    --mono: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0; color: var(--text);
+    background: radial-gradient(1100px 620px at 78% 120px, #1e2a44 0%, rgba(13,17,23,0) 70%) no-repeat, var(--bg);
+    overflow-wrap: anywhere;
+    font: 17px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", "Apple SD Gothic Neo", "Hiragino Sans", "PingFang SC", sans-serif;
+  }
+  html[lang="ko"] body { word-break: keep-all; }
+  a { color: var(--accent); text-decoration: none; }
+  .hero > *, .split > *, .steps > * { min-width: 0; }
+  a:hover { text-decoration: underline; }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 0 24px; }
+  nav { display: flex; justify-content: space-between; align-items: center; padding: 18px 0; flex-wrap: wrap; gap: 10px; }
+  .langs { display: flex; flex-wrap: wrap; gap: 4px; }
+  nav .logo { font-weight: 800; font-size: 20px; letter-spacing: -.5px; color: var(--text); }
+  nav .logo span { color: var(--accent); }
+  nav .right { display: flex; gap: 14px; align-items: center; }
+  .langs button {
+    background: none; border: 1px solid var(--line); color: var(--muted);
+    border-radius: 6px; padding: 3px 9px; font-size: 13px; cursor: pointer;
+  }
+  .langs button[aria-pressed="true"] { color: var(--text); border-color: var(--accent); }
+  .hero {
+    display: grid; grid-template-columns: 1.05fr 1fr; gap: 40px; align-items: center;
+    padding: 56px 0 64px;
+  }
+  h1 { font-size: 64px; line-height: 1.05; margin: 0 0 18px; letter-spacing: -2px; }
+  .lead { font-size: 21px; color: #c9d1d9; margin: 0 0 28px; }
+  .cmd {
+    font-family: var(--mono); font-size: 15px; background: var(--panel);
+    border: 1px solid var(--line); border-radius: 10px; padding: 14px 18px;
+    overflow-x: auto; white-space: pre;
+  }
+  .cmd .p { color: var(--ok); } .cmd .k { color: #79c0ff; } .cmd .c { color: var(--muted); }
+  .cmdbox { position: relative; }
+  .cmdbox .cmd { padding-right: 84px; }
+  .copy {
+    position: absolute; top: 9px; right: 9px; font-size: 12px; padding: 4px 10px;
+    background: #21262d; color: var(--text); border: 1px solid var(--line); border-radius: 6px; cursor: pointer;
+  }
+  .copy:hover { border-color: var(--accent); }
+  .ctas { display: flex; gap: 12px; margin-top: 26px; flex-wrap: wrap; }
+  .btn {
+    display: inline-block; padding: 11px 20px; border-radius: 8px; font-weight: 600;
+    border: 1px solid var(--line); color: var(--text);
+  }
+  .btn.primary { background: #238636; border-color: #2ea043; color: #fff; }
+  .btn:hover { text-decoration: none; filter: brightness(1.1); }
+  .hero img { width: 100%; filter: drop-shadow(0 30px 60px rgba(0,0,0,.5)); }
+  section { padding: 56px 0; border-top: 1px solid #21262d; }
+  h2 { font-size: 32px; margin: 0 0 8px; letter-spacing: -.5px; }
+  .sub { color: var(--muted); margin: 0 0 28px; }
+  table { width: 100%; border-collapse: collapse; font-size: 16px; }
+  th, td { text-align: left; padding: 12px 14px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; }
+  td.bad { color: #ffa198; }
+  .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 22px; }
+  .card .n { font-family: var(--mono); color: var(--accent); font-size: 14px; }
+  .card h3 { margin: 6px 0 8px; font-size: 19px; }
+  .card p { margin: 0; color: #c9d1d9; font-size: 15.5px; }
+  .split { display: grid; grid-template-columns: 1fr 1fr; gap: 36px; align-items: center; }
+  .split img { width: 100%; max-width: 520px; filter: drop-shadow(0 20px 40px rgba(0,0,0,.45)); }
+  .split img.narrow { max-width: 320px; }
+  ul.check { list-style: none; padding: 0; margin: 0; }
+  ul.check li { padding-left: 28px; position: relative; margin: 8px 0; }
+  ul.check li::before { content: "✓"; position: absolute; left: 0; color: var(--ok); font-weight: 700; }
+  ul.cross li::before { content: "!"; color: var(--warn); }
+  .install h3 { margin: 26px 0 10px; font-size: 18px; }
+  footer { padding: 36px 0 60px; color: var(--muted); font-size: 14px; border-top: 1px solid #21262d; }
+  @media (max-width: 860px) {
+    .hero, .split { grid-template-columns: 1fr; }
+    .steps { grid-template-columns: 1fr; }
+    h1 { font-size: 44px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <nav>
+    <a class="logo" href="#">bestow<span>.</span></a>
+    <div class="right">
+      <div class="langs" role="group" aria-label="Language">
+        <button data-lang="en">EN</button><button data-lang="ko">한국어</button><button data-lang="ja">日本語</button><button data-lang="zh">中文</button>
+      </div>
+      <a href="https://github.com/deepnwide/bestow">GitHub</a>
+    </div>
+  </nav>
+
+  <header class="hero">
+    <div>
+      <h1 data-i18n="h1">Let your AI agent use secrets without seeing them.</h1>
+      <p class="lead" data-i18n="lead">Type the secret once in a popup. It goes straight down a pipe to the command that needs it. Never into the chat, a file, or the model's context.</p>
+      <div class="cmd"><span class="p">$</span> <span class="k">bestow</span> github-token | gh auth login --with-token</div>
+      <div class="ctas">
+        <a class="btn primary" href="#install" data-i18n="cta_install">Install</a>
+        <a class="btn" href="https://github.com/deepnwide/bestow" data-i18n="cta_github">View on GitHub</a>
+      </div>
+    </div>
+    <img src="img/popup.png" alt="bestow popup showing the exact command that will receive the secret">
+  </header>
+</div>
+
+<section>
+  <div class="wrap">
+    <h2 data-i18n="why_h">Every workaround leaks</h2>
+    <p class="sub" data-i18n="why_sub">Coding agents keep needing tokens and passwords. The usual ways to hand them over all end up in the model's context.</p>
+    <table>
+      <thead><tr><th data-i18n="why_c1">What people do</th><th data-i18n="why_c2">Where the secret ends up</th></tr></thead>
+      <tbody>
+        <tr><td data-i18n="why_r1a">Paste the key into the chat</td><td class="bad" data-i18n="why_r1b">Model context, transcript, logs</td></tr>
+        <tr><td data-i18n="why_r2a">"The key is in ~/secrets.txt"</td><td class="bad" data-i18n="why_r2b">The agent runs cat and it is in the context anyway</td></tr>
+        <tr><td><code>export API_KEY=…</code></td><td class="bad" data-i18n="why_r3b">Shell history, env, the agent's context</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2 data-i18n="how_h">The agent gets a pipe, never the value</h2>
+    <p class="sub" data-i18n="how_sub">One rule, enforced by the tool itself.</p>
+    <div class="steps">
+      <div class="card"><div class="n">01</div><h3 data-i18n="s1h">Pipe only</h3><p data-i18n="s1p">bestow refuses unless its output is a pipe. Run alone, an agent's output is captured to a file, so that is refused.</p></div>
+      <div class="card"><div class="n">02</div><h3 data-i18n="s2h">You see the whole command</h3><p data-i18n="s2p">It reads the full command line and shows it in the popup, so you know exactly who receives the secret.</p></div>
+      <div class="card"><div class="n">03</div><h3 data-i18n="s3h">Typed, masked, gone</h3><p data-i18n="s3p">You type into a masked field. The value goes to the pipe and is never printed. Nothing is stored.</p></div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap split">
+    <div>
+      <h2 data-i18n="warn_h">Risky commands are stopped first</h2>
+      <p class="sub" data-i18n="warn_sub">If the value would become visible, for example piped into cat, tee or base64, or captured with $(…), a warning appears before the input box. The default button is Deny.</p>
+    </div>
+    <img class="narrow" src="img/popup-warning.png" alt="Warning: the receiving command 'cat' can print the value">
+  </div>
+</section>
+
+<section>
+  <div class="wrap split">
+    <img src="img/askpass-sudo.png" alt="bestow-askpass popup for sudo">
+    <div>
+      <h2 data-i18n="ask_h">sudo, git and ssh passwords too</h2>
+      <p class="sub" data-i18n="ask_sub">They ask on the terminal, not stdin. Point their askpass variable at bestow-askpass and the password goes only to them.</p>
+      <div class="cmd">SUDO_ASKPASS="$(command -v bestow-askpass)" sudo -A …
+GIT_ASKPASS="$(command -v bestow-askpass)" git push</div>
+    </div>
+  </div>
+</section>
+
+<section id="install" class="install">
+  <div class="wrap">
+    <h2 data-i18n="inst_h">Install</h2>
+    <h3 data-i18n="inst_ai">Fastest: let your agent do it</h3>
+    <p class="sub" data-i18n="inst_ai_sub">Paste this into Claude Code, Codex, Gemini CLI or any other coding agent. It installs everything and runs a test popup with you.</p>
+    <div class="cmd">Install bestow by following https://raw.githubusercontent.com/deepnwide/bestow/main/INSTALL.md</div>
+    <h3 data-i18n="inst_manual">Or install it yourself</h3>
+    <p class="sub" data-i18n="inst_sub">macOS · Rust 1.85+ (brew install rustup && rustup default stable)</p>
+    <h3 data-i18n="inst_1">1. Install the binaries</h3>
+    <div class="cmd">cargo install --git https://github.com/deepnwide/bestow --locked</div>
+    <h3 data-i18n="inst_2">2. Teach your agent (skill)</h3>
+    <div class="cmd"><span class="c"># Claude Code</span>
+mkdir -p ~/.claude/skills/bestow && curl -fsSL https://raw.githubusercontent.com/deepnwide/bestow/main/skills/bestow/SKILL.md -o ~/.claude/skills/bestow/SKILL.md
+
+<span class="c"># Codex, Gemini CLI, Antigravity, GitHub Copilot, OpenCode, Cursor, Windsurf, Amp</span>
+mkdir -p ~/.agents/skills/bestow && curl -fsSL https://raw.githubusercontent.com/deepnwide/bestow/main/skills/bestow/SKILL.md -o ~/.agents/skills/bestow/SKILL.md</div>
+    <h3 data-i18n="inst_3">3. Try it</h3>
+    <div class="cmd"><span class="p">$</span> bestow demo | wc -c   <span class="c" data-i18n="inst_3c"># type anything; you only see the count</span></div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap split">
+    <div>
+      <h2 data-i18n="sec_h">What it guarantees</h2>
+      <ul class="check">
+        <li data-i18n="g1">The value is written only to a pipe.</li>
+        <li data-i18n="g2">There is no command to read a value back. Nothing is stored.</li>
+        <li data-i18n="g3">Every use needs your approval, with the full command shown.</li>
+      </ul>
+    </div>
+    <div>
+      <h2 data-i18n="lim_h">What it does not</h2>
+      <ul class="check cross">
+        <li data-i18n="l1">You approving a bad command. Read the popup.</li>
+        <li data-i18n="l2">The receiving program printing the value later.</li>
+        <li data-i18n="l3">Malware already running as your user.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<div class="wrap">
+  <footer>
+    <span data-i18n="foot">bestow is early (v0.1), tested on macOS with Claude Code. Phone approval, Windows and Linux are on the roadmap.</span><br>
+    <a href="https://github.com/deepnwide/bestow">GitHub</a> · <a href="https://github.com/deepnwide/bestow/blob/main/SECURITY.md">Security</a> · Apache-2.0 License
+  </footer>
+</div>
+
+<script>
+const T = {
+  ko: {
+    h1: "AI 에이전트가 비밀을 보지 않고 쓰게 하세요.",
+    lead: "비밀은 팝업에 한 번 입력합니다. 값은 파이프를 타고 그 값이 필요한 명령에게만 갑니다. 채팅에도, 파일에도, 모델의 컨텍스트에도 남지 않습니다.",
+    cta_install: "설치하기", cta_github: "GitHub에서 보기",
+    why_h: "흔한 방법은 모두 샙니다", why_sub: "코딩 에이전트는 토큰과 비밀번호를 자주 필요로 합니다. 흔히 넘겨주는 방법은 결국 모두 모델의 컨텍스트에 들어갑니다.",
+    why_c1: "흔한 방법", why_c2: "비밀이 남는 곳",
+    why_r1a: "채팅에 키를 붙여넣기", why_r1b: "모델 컨텍스트, 대화 기록, 로그",
+    why_r2a: "\"키는 ~/secrets.txt에 있어\"", why_r2b: "에이전트가 cat하는 순간 컨텍스트로 들어감",
+    why_r3b: "셸 기록, env, 에이전트 컨텍스트",
+    how_h: "에이전트에게는 파이프만, 값은 주지 않습니다", how_sub: "규칙은 하나이고, 도구가 직접 지킵니다.",
+    s1h: "파이프로만", s1p: "출력이 파이프가 아니면 거부합니다. 에이전트가 단독 실행하면 출력이 파일로 캡처되므로 거부됩니다.",
+    s2h: "명령 전체가 보입니다", s2p: "전체 명령줄을 읽어 팝업에 보여줍니다. 누가 비밀을 받는지 정확히 확인할 수 있습니다.",
+    s3h: "입력하고, 가리고, 끝", s3p: "가려진 칸에 입력하면 값은 파이프로만 가고 출력되지 않습니다. 아무것도 저장하지 않습니다.",
+    warn_h: "위험한 명령은 먼저 막습니다", warn_sub: "값이 보이게 되는 경우, 예를 들어 cat, tee, base64로 넘기거나 $(…)로 받으면 입력창 전에 경고가 뜹니다. 기본 버튼은 거부입니다.",
+    ask_h: "sudo, git, ssh 비밀번호도", ask_sub: "이 명령들은 stdin이 아니라 터미널에서 묻습니다. askpass 변수를 bestow-askpass로 지정하면 비밀번호는 그 명령에게만 갑니다.",
+    inst_h: "설치", inst_sub: "macOS · Rust 1.85 이상 (brew install rustup && rustup default stable)",
+    inst_1: "1. 실행 파일 설치", inst_2: "2. 에이전트에게 알려주기 (스킬)", inst_ai: "가장 빠른 방법: 에이전트에게 맡기기", inst_ai_sub: "Claude Code, Codex, Gemini CLI 등 코딩 에이전트에게 아래 한 줄을 붙여넣으세요. 설치부터 시험 팝업까지 알아서 진행합니다.", inst_manual: "또는 직접 설치", inst_3: "3. 시험해 보기", inst_3c: "# 아무 값이나 입력하면 글자 수만 보입니다",
+    sec_h: "보장하는 것", g1: "값은 파이프로만 쓰입니다.", g2: "값을 다시 꺼내는 명령이 없습니다. 아무것도 저장하지 않습니다.", g3: "매번 전체 명령을 보고 승인해야 합니다.",
+    lim_h: "막지 못하는 것", l1: "사용자가 나쁜 명령을 승인하는 경우. 팝업을 꼭 읽어 주세요.", l2: "받는 프로그램이 나중에 값을 다시 출력하는 경우.", l3: "이미 같은 사용자 권한으로 실행 중인 악성 프로그램.",
+    foot: "bestow는 초기 단계(v0.1)이며 macOS와 Claude Code에서 시험했습니다. 폰 승인, Windows, Linux 지원을 준비 중입니다."
+  },
+  ja: {
+    h1: "AI エージェントに、シークレットを見せずに使わせる。",
+    lead: "シークレットはポップアップに一度だけ入力します。値はパイプを通って、それを必要とするコマンドにだけ渡ります。チャットにも、ファイルにも、モデルのコンテキストにも残りません。",
+    cta_install: "インストール", cta_github: "GitHub で見る",
+    why_h: "よくある方法はどれも漏れる", why_sub: "コーディングエージェントはトークンやパスワードを頻繁に必要とします。よくある渡し方は、結局どれもモデルのコンテキストに入ります。",
+    why_c1: "よくあるやり方", why_c2: "シークレットが残る場所",
+    why_r1a: "チャットにキーを貼り付ける", why_r1b: "モデルのコンテキスト、会話ログ、各種ログ",
+    why_r2a: "「キーは ~/secrets.txt にあるよ」", why_r2b: "エージェントが cat した時点でコンテキストに入る",
+    why_r3b: "シェル履歴、env、エージェントのコンテキスト",
+    how_h: "渡すのはパイプだけ。値は渡さない", how_sub: "ルールはひとつ。ツール自身が守ります。",
+    s1h: "パイプだけ", s1p: "出力がパイプでなければ拒否します。エージェントが単独で実行すると出力はファイルにキャプチャされるため、拒否されます。",
+    s2h: "コマンド全体が見える", s2p: "コマンドライン全体を読み取りポップアップに表示します。誰がシークレットを受け取るのかを正確に確認できます。",
+    s3h: "入力して、隠して、終わり", s3p: "マスクされた欄に入力すると、値はパイプにだけ渡り、出力されません。何も保存しません。",
+    warn_h: "危険なコマンドは先に止める", warn_sub: "値が見えてしまう場合、たとえば cat・tee・base64 に渡す、$(…) で受け取るといった場合は、入力欄の前に警告が出ます。既定のボタンは拒否です。",
+    ask_h: "sudo・git・ssh のパスワードも", ask_sub: "これらは stdin ではなくターミナルで尋ねます。askpass 変数を bestow-askpass にすれば、パスワードはそのコマンドにだけ渡ります。",
+    inst_h: "インストール", inst_sub: "macOS · Rust 1.85 以上 (brew install rustup && rustup default stable)",
+    inst_1: "1. バイナリをインストール", inst_2: "2. エージェントに教える (スキル)", inst_ai: "いちばん速い方法: エージェントに任せる", inst_ai_sub: "Claude Code、Codex、Gemini CLI などのコーディングエージェントに次の1行を貼り付けてください。インストールからテスト用ポップアップまで進めてくれます。", inst_manual: "または手動でインストール", inst_3: "3. 試す", inst_3c: "# 何か入力すると文字数だけが表示されます",
+    sec_h: "保証すること", g1: "値はパイプにだけ書き込まれます。", g2: "値を取り出すコマンドはありません。何も保存しません。", g3: "毎回、コマンド全体を見て承認する必要があります。",
+    lim_h: "防げないこと", l1: "あなたが悪いコマンドを承認した場合。ポップアップを必ず読んでください。", l2: "受け取ったプログラムが後で値を出力する場合。", l3: "同じユーザー権限ですでに動いているマルウェア。",
+    foot: "bestow は初期段階 (v0.1) で、macOS と Claude Code で検証しています。スマートフォンでの承認、Windows、Linux はロードマップにあります。"
+  },
+  zh: {
+    h1: "让 AI 代理使用密钥，却看不到它。",
+    lead: "密钥只需在弹窗中输入一次，值会通过管道直接交给需要它的命令。不进入聊天，不写入文件，也不进入模型的上下文。",
+    cta_install: "安装", cta_github: "在 GitHub 查看",
+    why_h: "常见做法都会泄露", why_sub: "编程代理经常需要令牌和密码。常见的传递方式最终都会进入模型的上下文。",
+    why_c1: "常见做法", why_c2: "密钥最终所在之处",
+    why_r1a: "把密钥粘贴到聊天里", why_r1b: "模型上下文、对话记录、日志",
+    why_r2a: "“密钥在 ~/secrets.txt 里”", why_r2b: "代理一 cat，它还是进了上下文",
+    why_r3b: "shell 历史、env、代理的上下文",
+    how_h: "给代理的是管道，而不是值", how_sub: "只有一条规则，由工具本身来保证。",
+    s1h: "只走管道", s1p: "输出不是管道时拒绝执行。代理单独运行时输出会被捕获到文件，因此会被拒绝。",
+    s2h: "完整命令一目了然", s2p: "读取完整命令行并显示在弹窗中，你能清楚看到谁会收到密钥。",
+    s3h: "输入、遮蔽、结束", s3p: "在遮蔽的输入框中输入，值只会进入管道，不会被打印。不存储任何东西。",
+    warn_h: "危险命令会先被拦下", warn_sub: "如果值可能被显示出来，例如传给 cat、tee、base64，或用 $(…) 捕获，会在输入框之前先弹出警告。默认按钮是拒绝。",
+    ask_h: "sudo、git、ssh 密码也可以", ask_sub: "它们在终端中询问，而不是读取 stdin。把 askpass 变量指向 bestow-askpass，密码只会交给它们。",
+    inst_h: "安装", inst_sub: "macOS · Rust 1.85 及以上 (brew install rustup && rustup default stable)",
+    inst_1: "1. 安装可执行文件", inst_2: "2. 告诉你的代理 (技能)", inst_ai: "最快的方式：交给你的代理", inst_ai_sub: "把下面这一行粘贴给 Claude Code、Codex、Gemini CLI 或其他编程代理。它会完成安装，并和你一起弹出测试弹窗。", inst_manual: "或者手动安装", inst_3: "3. 试一试", inst_3c: "# 随便输入些内容，你只会看到字符数",
+    sec_h: "保证的", g1: "值只会写入管道。", g2: "没有读回值的命令。不存储任何东西。", g3: "每次使用都需要你看到完整命令后批准。",
+    lim_h: "无法防护的", l1: "你批准了有问题的命令。请认真阅读弹窗。", l2: "接收程序之后再次打印该值。", l3: "已经以你的用户身份运行的恶意程序。",
+    foot: "bestow 处于早期阶段 (v0.1)，已在 macOS 与 Claude Code 上测试。手机批准、Windows 与 Linux 支持已列入路线图。"
+  }
+};
+const EN = {};
+document.querySelectorAll("[data-i18n]").forEach(el => { EN[el.dataset.i18n] = el.textContent; });
+const HTML_LANG = { en: "en", ko: "ko", ja: "ja", zh: "zh-CN" };
+function setLang(l) {
+  const dict = l === "en" ? EN : T[l];
+  document.querySelectorAll("[data-i18n]").forEach(el => {
+    const v = dict[el.dataset.i18n];
+    if (v !== undefined) el.textContent = v;
+  });
+  document.documentElement.lang = HTML_LANG[l];
+  document.querySelectorAll(".langs button").forEach(b => b.setAttribute("aria-pressed", b.dataset.lang === l));
+  try { localStorage.setItem("bestow-lang", l); } catch (e) {}
+}
+document.querySelectorAll(".langs button").forEach(b => b.addEventListener("click", () => setLang(b.dataset.lang)));
+document.querySelectorAll(".cmd").forEach(cmd => {
+  const box = document.createElement("div");
+  box.className = "cmdbox";
+  cmd.replaceWith(box);
+  box.appendChild(cmd);
+  const btn = document.createElement("button");
+  btn.className = "copy"; btn.type = "button"; btn.textContent = "Copy";
+  btn.addEventListener("click", async () => {
+    const text = cmd.textContent.replace(/^\$ /gm, "").replace(/\s+# [^\n]*$/gm, "").trim();
+    try { await navigator.clipboard.writeText(text); btn.textContent = "✓"; }
+    catch (e) { btn.textContent = "×"; }
+    setTimeout(() => { btn.textContent = "Copy"; }, 1500);
+  });
+  box.appendChild(btn);
+});
+let start = new URLSearchParams(location.search).get("lang") || "";
+if (!start) { try { start = localStorage.getItem("bestow-lang") || ""; } catch (e) { start = ""; } }
+if (!start) {
+  const nav = (navigator.language || "en").toLowerCase();
+  start = nav.startsWith("ko") ? "ko" : nav.startsWith("ja") ? "ja" : nav.startsWith("zh") ? "zh" : "en";
+}
+setLang(start in T || start === "en" ? start : "en");
+</script>
+</body>
+</html>

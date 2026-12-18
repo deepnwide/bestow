@@ -1,0 +1,34 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    # Lint and tests are platform independent. macOS runners were not being
+    # assigned for this repo, so the macOS popup is tested manually.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - name: Format
+        run: cargo fmt --check
+      - name: Clippy
+        run: cargo clippy --all-targets -- -D warnings
+      - name: Test
+        run: cargo test
+      - name: Refuses when stdout is not a pipe
+        run: |
+          cargo build --release
+          if ./target/release/bestow demo > out.txt; then exit 1; fi
+          test ! -s out.txt
+          out=$(./target/release/bestow-askpass "Password:" | cat || true)
+          test -z "$out"

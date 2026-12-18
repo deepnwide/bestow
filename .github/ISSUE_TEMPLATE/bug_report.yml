@@ -1,0 +1,44 @@
+name: Bug report
+description: Something does not work as described
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Never paste a real secret here.**
+        If an agent can obtain a value it should not see, report it privately instead:
+        https://github.com/deepnwide/bestow/security/advisories/new
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you expected and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The exact command line, with secrets replaced by placeholders.
+      render: bash
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: bestow version
+      placeholder: "0.1.0 (cargo install --list | grep bestow)"
+    validations:
+      required: true
+  - type: input
+    id: macos
+    attributes:
+      label: macOS version
+      placeholder: "26.7"
+    validations:
+      required: true
+  - type: input
+    id: agent
+    attributes:
+      label: Agent / terminal
+      placeholder: "Claude Code 2.x, Terminal.app, iTerm2, …"
