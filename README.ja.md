@@ -2,10 +2,7 @@
 
 # bestow
 
-**AI エージェントに、シークレットを見せずに使わせる。**
-
-シークレットはポップアップに一度だけ入力します。値はパイプを通って、それを必要とするコマンドにだけ渡ります。<br>
-チャットにも、ファイルにも、モデルのコンテキストにも残りません。
+bestow は macOS 用のオープンソース CLI です。AI がコマンドを実行したら、Mac の入力画面で送信先を確認し、パスワードやトークンを入力します。bestow が標準入力で渡します。
 
 [![CI](https://github.com/deepnwide/bestow/actions/workflows/ci.yml/badge.svg)](https://github.com/deepnwide/bestow/actions/workflows/ci.yml)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
@@ -14,104 +11,123 @@
 
 [English](README.md) · [한국어](README.ko.md) · 日本語 · [简体中文](README.zh-CN.md)
 
-<img src="docs/img/popup.png" width="520" alt="bestow のポップアップ: エージェントがシークレットを要求し、受け取るコマンドがそのまま表示される">
-
 </div>
 
----
+**bestow 1.0.0 · macOS CLI**
 
-## なぜ必要か
-
-Claude Code や Codex などのコーディングエージェントは、トークンやパスワードを頻繁に必要とします。よくある回避策はどれも値が漏れます。
-
-| よくあるやり方 | シークレットが残る場所 |
-|---|---|
-| チャットにキーを貼り付ける | モデルのコンテキスト、会話ログ、各種ログ |
-| 「キーは `~/secrets.txt` にあるよ」 | エージェントが `cat` した時点でコンテキストに入る |
-| `export API_KEY=…` | シェル履歴、`env`、エージェントのコンテキスト |
-
-`bestow` のルールはひとつです。**エージェントに渡すのはパイプだけ。値は渡さない。**
-
-## 仕組み
-
-```bash
+```sh
 bestow github-token | gh auth login --with-token
 ```
 
-```mermaid
-sequenceDiagram
-    participant A as AI エージェント
-    participant B as bestow
-    participant U as あなた (ポップアップ)
-    participant C as gh auth login
-    A->>B: bestow github-token | gh …
-    B->>B: stdout はパイプ? コマンドライン全体を読む
-    B->>U: 「エージェントがシークレットを要求しています」+ 実行されるコマンド
-    U-->>B: トークンを入力 (マスク表示)
-    B->>C: パイプでのみトークンを渡す
-    C-->>A: "Logged in" (トークンなし)
-```
+github-token はリクエストの名前です。トークン自体はコマンドに書きません。 Mac だけで使えます。未接続時に bestow は外部通信を行いません。受け取り側のコマンドや独自の入力プロバイダーは別途通信できます。
 
-1. `bestow` は stdout が**パイプ**のときだけ動作します。エージェントが単独で実行すると出力はファイルにキャプチャされ、値がコンテキストに入ってしまうため、その場合は拒否します。
-2. 親シェルのコマンドラインを読み取り、**パイプライン全体**をポップアップに表示します。誰がシークレットを受け取るのかを正確に確認できます。
-3. マスクされた入力欄に値を入力すると、パイプにだけ書き込まれ、画面には出力されません。
+## macOS CLI のインストール
 
-### 危険なコマンドには先に警告します
+下の文章をコピーして Claude Code や Codex などに送ってください。
 
-値が見えてしまう場合、たとえば `cat`、`tee`、`base64` に渡す、`$(…)` で受け取るといった場合は、入力欄の**前に**警告が表示されます。既定のボタンは**拒否**です。
-
-<img src="docs/img/popup-warning.png" width="300" alt="警告: 受け取るコマンド 'cat' は値を出力する可能性があります">
-
-### sudo、git、ssh のパスワード: `bestow-askpass`
-
-`sudo`、`git`、`ssh` は stdin ではなくターミナルでパスワードを尋ねます。どれも *askpass* プログラムを指定できるので、そこに `bestow-askpass` を設定します。
-
-```bash
-SUDO_ASKPASS="$(command -v bestow-askpass)" sudo -A brew services restart postgresql
-GIT_ASKPASS="$(command -v bestow-askpass)" git push
-SSH_ASKPASS="$(command -v bestow-askpass)" SSH_ASKPASS_REQUIRE=force ssh host uptime
-```
-
-<img src="docs/img/askpass-sudo.png" width="520" alt="sudo 用の bestow-askpass ポップアップ、実行されるコマンドを表示">
-
-- パスワードは `sudo` / `git` / `ssh` にだけ渡ります。
-- git がユーザー名とパスワードの両方を尋ねる場合、ポップアップが2回表示されます。ユーザー名の欄はマスクされません。
-- シェルから `bestow-askpass` を直接実行すると拒否します。sudo/ssh/git 以外のプログラムから呼ばれた場合は、先に警告を表示します。
-
-## インストール
-
-### いちばん速い方法: エージェントに任せる
-
-Claude Code、Codex、Gemini CLI などのコーディングエージェントに、次の1行を貼り付けてください。
+**公式署名版（推奨）**
 
 ```text
-Install bestow by following https://raw.githubusercontent.com/deepnwide/bestow/main/INSTALL.md
+Mac に bestow の公式署名版をインストールしてください。SHA-256、Simhong の署名、Apple の公証を確認し、配布版がない場合や検証に失敗した場合は中止してください。上書き、PATH の変更、ソースからのビルドは事前に確認してください。bestow demo | wc -c を実行したら私がテスト値を入力します。スマホは接続しないでください。
+https://github.com/deepnwide/bestow/releases
+https://github.com/deepnwide/bestow/blob/main/INSTALL.md
 ```
 
-エージェントが Rust の有無を確認し、バイナリをインストールし、自分のスキルフォルダにスキルを置いて、あなたと一緒にテスト用のポップアップを表示します。エージェントが従う手順は [INSTALL.md](INSTALL.md) で確認できます。
+<details>
+<summary>ソースからのビルドを依頼する場合</summary>
 
-### 手動インストール
-
-> **必要なもの:** macOS、Rust 1.85 以上 (`brew install rustup && rustup default stable`)
-
-**1. バイナリをインストール**
-
-```bash
-cargo install --git https://github.com/deepnwide/bestow --locked
-command -v bestow bestow-askpass   # 両方見つかれば OK (~/.cargo/bin)
+```text
+公式ソースから Mac に bestow をビルドしてインストールしてください。コミットを提示し、スクリプト実行、依存関係の導入、上書き、PATH の変更は事前に確認してください。そのコミットの INSTALL.md に従い、bestow demo | wc -c を実行したら私がテスト値を入力します。スマホは接続しないでください。
+https://github.com/deepnwide/bestow/blob/main/INSTALL.md
 ```
 
-**2. エージェントに教える (スキル)**
+</details>
 
-スキルは、`bestow` をいつ・どう使うかをエージェントに伝えます。普段は短い説明だけが読み込まれ、必要なときに本文が読まれます。使っているエージェントに合う行を実行してください。
+### [リリース版](https://github.com/deepnwide/bestow/releases)
 
-```bash
-# Claude Code
-mkdir -p ~/.claude/skills/bestow && curl -fsSL https://raw.githubusercontent.com/deepnwide/bestow/main/skills/bestow/SKILL.md -o ~/.claude/skills/bestow/SKILL.md
+bestow が公式に配布する署名済み CLI をおすすめします。
 
-# Codex, Gemini CLI, Antigravity, GitHub Copilot, OpenCode, Cursor, Windsurf, Amp
-mkdir -p ~/.agents/skills/bestow && curl -fsSL https://raw.githubusercontent.com/deepnwide/bestow/main/skills/bestow/SKILL.md -o ~/.agents/skills/bestow/SKILL.md
+Mac のチップに合う tar.gz と SHA256SUMS を ~/Downloads に保存します。対応するリリースタグを確認し、そのソースのフォルダで実行します。 vX.Y.Z を取得したタグに置き換えます。SHA-256、Developer ID 署名、Apple の公証を検証します。
+
+```sh
+python3 -I scripts/install-cli.py release ~/Downloads vX.Y.Z
 ```
+
+### ソースからビルド
+
+Xcode コマンドラインツールと安定版 Rust が必要です。ビルド対象のコミットを確認し、変更のない作業ツリーで実行します。ローカルビルドには配布署名と公証がありません。 bestow を ~/.local/bin に入れます。既存ファイルは上書きしません。
+
+```sh
+python3 -I scripts/install-cli.py source
+```
+
+[INSTALL.md](INSTALL.md) · [SKILL.md](skills/bestow/SKILL.md)
+
+```sh
+export PATH="$HOME/.local/bin:$PATH"
+bestow --version
+bestow --help
+```
+
+### Mac で試す
+
+```sh
+bestow demo | wc -c
+```
+
+Mac の入力画面で abc を入力します。ターミナルにバイト数の 3 が表示されます。
+
+## シークレットの更新
+
+基本の使い方は `bestow <id> | コマンド` です。AI に直接値を渡さず、スマホや Mac で受信先と引数を確認して入力します。右側のコマンドはすぐに起動し、拒否時には空の入力を受け取ります。出力は AI にも見えるため、入力値を表示しないツールを使ってください。
+
+```sh
+bestow github-token | gh auth login --with-token
+bestow registry | docker login --username USER --password-stdin
+```
+
+承認後に実行したい更新には `--` を使います。承認後にプログラムを起動し、標準出力と標準エラーを破棄します。通常の CLI に管理者設定は不要です。
+
+ユーザー名とパスワードをまとめて変更するには `env-login` を使います。スマホでファイルのパスと両方のキー名を確認し、それぞれの欄に入力します。キーが一つなら `env-file` を使います。ビルドは `bestow --version` で確認できます。
+
+```sh
+bestow login -- env-login .env USERNAME PASSWORD
+bestow deploy-key -- env-file .env API_KEY
+bestow deploy-key -- gh secret set API_KEY --repo OWNER/REPO
+bestow worker-key -- wrangler secret put API_KEY --name WORKER
+bestow github-token -- gh auth login --with-token
+```
+
+## スマホでの承認（任意）
+
+席を離れていてもコマンドを確認して値を入力したい場合は、iOS または Android 版の bestow を接続します。Mac だけで使う場合はこの手順は不要です。
+
+パソコン1台に接続できるスマホは1台です。両方で新しい接続を確認すると、以前のスマホとの接続が解除されます。途中でキャンセルすれば以前の接続が残ります。
+
+```sh
+bestow pair
+```
+
+Mac で上のコマンドを実行し、表示された非公開の QR コードを bestow アプリで読み取ります。6 桁の数字が一致する場合のみ両方で確認してください。
+
+<details>
+<summary>AI にペアリングの開始を依頼する</summary>
+
+```text
+インストール済みの bestow --help でスマホ接続に対応していることを確認し、Mac で bestow pair を実行してください。私が QR を読み取り、両端末の番号を比較して確認します。QR、確認番号、秘密情報を記録しないでください。
+```
+
+</details>
+
+## 保護の範囲
+
+通常の出力に値は含まれません。受信プログラムが独自に保存・記録することがあります。.env は平文であり、読み取り権限のあるプログラムが後から読めます。ローカルツールのパスを確認してください。作業フォルダとログインは維持します。同一アカウントのマルウェアは防げません。
+
+sudo は `bestow mac-admin -- sudo /usr/bin/コマンド 引数` で実行します。macOS では `sudo -S` のパイプの受信先を検証できません。sudo がパスワードを求めた場合にだけ入力を依頼します。
+
+対応する Apple のツールの askpass に `bestow` を指定します。呼び出し元や完全なコマンドを確認できない場合は拒否します。外部入力プログラムは `BESTOW_PROVIDER` またはユーザー設定で指定し、初回と変更時に Mac で確認します。
+
+[Security](docs/security-model.md) · [Providers](docs/provider.md) · [Security reports](SECURITY.md)
 
 <details>
 <summary>エージェント別のスキルフォルダ (各ベンダーのドキュメントより)</summary>
@@ -130,75 +146,9 @@ mkdir -p ~/.agents/skills/bestow && curl -fsSL https://raw.githubusercontent.com
 
 </details>
 
-その他のエージェントでは、[`skills/bestow/SKILL.md`](skills/bestow/SKILL.md) の内容を指示ファイル (例: `AGENTS.md`) に貼り付けてください。
-
-**3. 試す**
-
-```bash
-bestow demo | wc -c
-```
-
-ポップアップに何か入力すると、文字数だけが表示されます。
-
-## 使い方
-
-| 受け取るコマンドがシークレットを読む場所 | 形 |
-|---|---|
-| stdin | `bestow <id> \| <コマンド> --password-stdin` |
-| ファイルパス | `<コマンド> --password-file <(bestow <id>)` |
-| ターミナルのプロンプト (sudo, git, ssh) | `SUDO_ASKPASS=… sudo -A …` (上記参照) |
-
-オプション:
-
-| オプション | 意味 |
-|---|---|
-| `--newline` | 末尾に `\n` を付けます (1行単位で読むコマンド向け) |
-| `BESTOW_LANG=en\|ko\|ja\|zh` | ポップアップの言語を固定します (既定: macOS の言語) |
-
-stdin で受け取る代表的な初期設定:
-
-```bash
-bestow github-token | gh auth login --with-token
-bestow ghcr-token   | docker login ghcr.io -u USER --password-stdin
-```
-
-### プロバイダー: 別の場所で入力する
-
-既定では macOS のポップアップで値を入力します。*プロバイダー*は、その代わりに値を返すプログラムです (例: スマートフォンで入力)。`BESTOW_PROVIDER=/パス` または `~/.config/bestow/config` の `provider = …` で指定します。エージェントは引き続き `bestow <id> | <コマンド>` を使います。[プロバイダーのプロトコル](docs/provider.md)を参照してください。
-
-## セキュリティモデル
-
-**bestow が保証すること**
-
-- stdout がパイプでなければ、値を決して出力しません。
-- 値を取り出すコマンドはありません。bestow は何も保存しません。
-- 使うたびに、コマンド全体を表示したポップアップでの承認が必要です。
-
-**防げないこと**
-
-- **あなたが悪いコマンドを承認した場合。** ポップアップが安全装置です。必ず読んでください。警告はよくある漏えい (`| cat`、`$(…)`) を検出しますが、すべてではありません。
-- **受け取ったプログラムが後で値を出力する場合。** 例: `gh auth token`
-- **sudo/git/ssh と同じ名前の悪意あるプログラム。** `bestow-askpass` は呼び出し元を名前で確認し、ポップアップに呼び出し元のコマンドラインを表示します。
-- **同じユーザー権限ですでに動いていて、プロセスのメモリを読めるもの。**
-
-脅威モデルの全体: [docs/security-model.md](docs/security-model.md)。脆弱性の報告は [SECURITY.md](SECURITY.md) を参照してください。
-
-## ステータスとロードマップ
-
-`bestow` は初期段階 (v0.1) です。macOS と Claude Code で検証しています。
-
-- [x] ポップアップ承認付きの `bestow <id> | cmd`
-- [x] `$(…)` と出力系コマンドへの警告
-- [x] sudo / git / ssh 用の `bestow-askpass`
-- [x] 英語・韓国語・日本語・簡体字中国語。システムの言語に追従
-- [ ] 環境変数で読むツール向けの `bestow exec <id> --env NAME -- cmd` (出力マスク付き)
-- [ ] スマートフォン (iOS / Android) からエンドツーエンド暗号化で承認
-- [ ] Windows、Linux
-- [ ] Web ログイン用のブラウザ拡張
-
 ## 関連プロジェクト
 
-- [psst](https://github.com/Michaelliv/psst): エージェント向けのローカルなシークレット保管庫で、シークレットを環境変数として注入します。シークレットを保存し、使用ごとの承認はありません。bestow は何も保存せず、毎回尋ねます。
+- [psst](https://github.com/Michaelliv/psst): エージェント向けのローカルなシークレット保管庫で、シークレットを環境変数として注入します。シークレットを保存し、使用ごとの承認はありません。bestow は毎回入力を求め、ファイル更新を指定した場合はそのファイルに保存します。
 
 ## コントリビュート
 

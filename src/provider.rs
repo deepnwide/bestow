@@ -1,12 +1,5 @@
-//! Input providers.
-//!
-//! By default bestow asks with a macOS popup. A *provider* is an external
-//! program that answers instead, for example one that asks on your phone.
-//! See `docs/provider.md` for the protocol.
-//!
-//! A provider only ever *returns* a value. Pointing bestow at a fake provider
-//! cannot reveal a secret the user typed elsewhere.
-
+//! External providers require approval before receiving any request.
+use crate::recipient;
 use crate::{Lang, Prompt, ask};
 use std::io::{Read, Write};
 use std::path::PathBuf;
@@ -18,14 +11,14 @@ pub const EXIT_TIMEOUT: i32 = 11;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Kind {
-    /// `bestow <id> | cmd`
+    /// `bestow <id> | command` or direct delivery
     Pipe,
-    /// `bestow-askpass` called by sudo / git / ssh
+    /// `bestow` called by sudo / git / ssh
     Askpass,
 }
 
 impl Kind {
-    fn as_str(self) -> &'static str {
+    pub(crate) fn as_str(self) -> &'static str {
         match self {
             Kind::Pipe => "pipe",
             Kind::Askpass => "askpass",
@@ -59,6 +52,62 @@ pub struct Request {
 }
 
 impl Request {
+    pub(crate) fn input_type(&self) -> &'static str {
+        if self.kind == Kind::Pipe && self.command.starts_with("\"env-login\" ") {
+            return "credentials";
+        }
+        if self.kind == Kind::Askpass && !self.hidden {
+            return "username";
+        }
+        let label = self
+            .id
+            .as_deref()
+            .or(self.question.as_deref())
+            .unwrap_or("")
+            .trim()
+            .to_ascii_lowercase();
+        let target = if self.command.starts_with("\"env-file\" ") {
+            self.command
+                .rsplit_once(' ')
+                .map(|(_, key)| key.trim_matches('"').to_ascii_lowercase())
+                .unwrap_or_default()
+        } else {
+            String::new()
+        };
+        if [
+            "otp",
+            "one-time",
+            "verification code",
+            "인증번호",
+            "認証コード",
+            "验证码",
+        ]
+        .iter()
+        .any(|p| {
+            label == *p
+                || label.starts_with(&format!("{p}:"))
+                || label.ends_with(&format!("-{p}"))
+                || target == *p
+                || target.ends_with(&format!("_{p}"))
+        }) {
+            return "otp";
+        }
+        if self.kind == Kind::Askpass
+            || [
+                "password",
+                "passwd",
+                "passphrase",
+                "비밀번호",
+                "パスワード",
+                "密码",
+            ]
+            .iter()
+            .any(|p| label.contains(p) || target.contains(p))
+        {
+            return "password";
+        }
+        "token"
+    }
     pub fn to_json(&self) -> String {
         let opt = |v: &Option<String>| match v {
             Some(s) => json_str(s),
@@ -112,35 +161,113 @@ pub fn parse_config_provider(text: &str) -> Option<String> {
         .filter(|v| !v.is_empty())
 }
 
-pub fn config_path() -> Option<PathBuf> {
-    if let Ok(x) = std::env::var("XDG_CONFIG_HOME")
-        && !x.is_empty()
-    {
-        return Some(PathBuf::from(x).join("bestow/config"));
-    }
-    std::env::var("HOME")
-        .ok()
-        .map(|h| PathBuf::from(h).join(".config/bestow/config"))
-}
-
-/// `BESTOW_PROVIDER`, else `provider =` in the config file. `popup` means the built-in popup.
-pub fn configured_provider() -> Option<PathBuf> {
-    let raw = std::env::var("BESTOW_PROVIDER")
-        .ok()
-        .filter(|v| !v.is_empty())
-        .or_else(|| {
-            config_path()
-                .and_then(|p| std::fs::read_to_string(p).ok())
-                .and_then(|t| parse_config_provider(&t))
-        })?;
+fn choose_user_provider(
+    config: &std::path::Path,
+    selection: Option<&str>,
+    home: &std::path::Path,
+) -> Result<Option<PathBuf>, ()> {
+    let raw = if let Some(v) = selection.filter(|v| !v.is_empty()) {
+        v.to_owned()
+    } else {
+        match std::fs::symlink_metadata(config) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Ok(_) if config.is_absolute() && crate::trust::appropriate(config, false) => {}
+            _ => return Err(()),
+        }
+        let text = std::fs::read_to_string(config).map_err(|_| ())?;
+        let Some(v) = parse_config_provider(&text) else {
+            return Ok(None);
+        };
+        v
+    };
     if raw == "popup" {
-        return None;
+        return Ok(None);
     }
-    let expanded = match raw.strip_prefix("~/") {
-        Some(rest) => PathBuf::from(std::env::var("HOME").ok()?).join(rest),
+    let path = match raw.strip_prefix("~/") {
+        Some(rel) => home.join(rel),
         None => PathBuf::from(raw),
     };
-    Some(expanded)
+    if !path.is_absolute() {
+        return Err(());
+    }
+    let real = path.canonicalize().map_err(|_| ())?;
+    if crate::pipe::target(&real, &[]).as_deref() != Some(real.as_path())
+        || !crate::trust::appropriate(&real, true)
+        || !recipient::safe_text(real.to_str().ok_or(())?)
+    {
+        return Err(());
+    }
+    Ok(Some(real))
+}
+
+fn approve_provider(lang: Lang, path: &std::path::Path, hash: &str) -> bool {
+    let message=lang.t(
+        "이 입력 프로그램이 요청과 입력값을 볼 수 있습니다. 처음 사용하거나 변경된 프로그램입니다. 신뢰하는 경우에만 허용하세요.",
+        "This new or changed input provider can see requests and secrets. Allow only if you trust it.",
+        "初回または変更された入力プログラムは、リクエストと入力値を読み取れます。信頼できる場合のみ許可してください。",
+        "这个首次使用或已更改的输入程序可以读取请求及输入值。请仅在信任时允许。");
+    recipient::clean(std::path::Path::new("/usr/bin/osascript"))
+        .args(["-e",r#"on run argv
+activate
+set cancelButton to item 2 of argv
+set allowButton to item 3 of argv
+set resultBox to display alert "bestow" message (item 1 of argv) as critical buttons {cancelButton, allowButton} default button cancelButton cancel button cancelButton giving up after 120
+if gave up of resultBox then error number -128
+end run"#])
+        .arg(format!("{message}\n\n{}\nSHA-256 {hash}",path.display()))
+        .arg(lang.t("취소","Cancel","キャンセル","取消"))
+        .arg(lang.t("허용","Allow","許可","允许"))
+        .status().is_ok_and(|s|s.success())
+}
+
+fn configured_provider(lang: Lang) -> Result<Option<PathBuf>, String> {
+    let error = || {
+        lang.t(
+            "허용되지 않은 입력 제공자입니다.",
+            "Untrusted input provider.",
+            "未承認の入力プロバイダーです。",
+            "未授权的输入提供程序。",
+        )
+        .to_string()
+    };
+    let config = std::path::Path::new("/private/etc/bestow/config");
+    match std::fs::symlink_metadata(config) {
+        Ok(_) if recipient::protected(config, false) => {
+            let text = std::fs::read_to_string(config).map_err(|_| error())?;
+            let path = PathBuf::from(parse_config_provider(&text).ok_or_else(error)?);
+            return recipient::approved(&path, "provider")
+                .then_some(Some(path))
+                .ok_or_else(error);
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        _ => return Err(error()),
+    }
+    let Some(home) = crate::github::home() else {
+        return Err(error());
+    };
+    let config = std::env::var_os("XDG_CONFIG_HOME")
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
+        .unwrap_or_else(|| home.join(".config"))
+        .join("bestow/config");
+    let selection = std::env::var_os("BESTOW_PROVIDER")
+        .map(|s| s.into_string().map_err(|_| error()))
+        .transpose()?;
+    let Some(path) =
+        choose_user_provider(&config, selection.as_deref(), &home).map_err(|_| error())?
+    else {
+        return Ok(None);
+    };
+    let hash = recipient::digest(&path).ok_or_else(error)?;
+    let pin = crate::trust::Identity::new("provider", &path, &hash).ok_or_else(error)?;
+    if !pin.known() && !approve_provider(lang, &path, &hash) {
+        return Err(error());
+    }
+    if !crate::trust::appropriate(&path, true) || recipient::digest(&path).as_ref() != Some(&hash) {
+        return Err(error());
+    }
+    pin.remember();
+    Ok(Some(path))
 }
 
 pub fn host_name() -> String {
@@ -154,12 +281,12 @@ pub fn host_name() -> String {
 }
 
 /// Run a provider: request JSON on stdin, value on stdout.
-pub fn run_provider(path: &std::path::Path, req: &Request) -> Result<String, String> {
+fn run_provider(path: &std::path::Path, req: &Request) -> Result<String, String> {
     let lang = req.lang;
-    let mut child = Command::new(path)
+    let mut child = recipient::clean(path)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
+        .stderr(Stdio::null())
         .spawn()
         .map_err(|e| format!("provider {}: {e}", path.display()))?;
     {
@@ -169,20 +296,32 @@ pub fn run_provider(path: &std::path::Path, req: &Request) -> Result<String, Str
         let _ = stdin.write_all(b"\n");
     }
     let mut value = String::new();
-    let mut err = String::new();
+
     if let Some(mut out) = child.stdout.take() {
-        out.read_to_string(&mut value).map_err(|_| {
-            lang.t(
-                "UTF-8이 아닌 입력",
-                "Input is not UTF-8",
-                "UTF-8 ではない入力です",
-                "输入不是 UTF-8",
-            )
-            .to_string()
-        })?;
+        out.by_ref()
+            .take(32002)
+            .read_to_string(&mut value)
+            .map_err(|_| {
+                lang.t(
+                    "UTF-8이 아닌 입력",
+                    "Input is not UTF-8",
+                    "UTF-8 ではない入力です",
+                    "输入不是 UTF-8",
+                )
+                .to_string()
+            })?;
     }
-    if let Some(mut e) = child.stderr.take() {
-        let _ = e.read_to_string(&mut err);
+    if value.len() > 32001 {
+        let _ = child.kill();
+        let _ = child.wait();
+        return Err(lang
+            .t(
+                "입력값이 너무 깁니다",
+                "Input too long",
+                "入力が長すぎます",
+                "输入过长",
+            )
+            .into());
     }
     let status = child.wait().map_err(|e| format!("provider: {e}"))?;
     match status.code() {
@@ -219,29 +358,43 @@ pub fn run_provider(path: &std::path::Path, req: &Request) -> Result<String, Str
                 "未在时限内输入，已取消",
             )
             .into()),
-        code => Err(format!(
-            "provider {} ({}): {}",
-            path.display(),
-            code.map(|c| c.to_string())
-                .unwrap_or_else(|| "signal".into()),
-            err.trim()
-        )),
+        _ => Err(lang
+            .t(
+                "입력 제공자 오류",
+                "Provider failed",
+                "入力プロバイダーのエラー",
+                "输入提供程序错误",
+            )
+            .into()),
     }
 }
 
-/// Get the value from the configured provider, or from the built-in popup.
+/// An explicitly provisioned provider takes precedence over pairing.
 pub fn obtain(req: &Request) -> Result<String, String> {
-    match configured_provider() {
-        Some(path) => run_provider(&path, req),
-        None => ask(
-            req.lang,
-            &Prompt {
-                message: &req.message,
-                warning: &req.warning,
-                hidden: req.hidden,
-            },
-        ),
+    let prompt = Prompt {
+        message: &req.message,
+        warning: &req.warning,
+        hidden: req.hidden,
+    };
+    if let Some(path) = configured_provider(req.lang)? {
+        if req.input_type() == "credentials" {
+            return Err(recipient::denied(req.lang).into());
+        }
+        return run_provider(&path, req);
     }
+    #[cfg(all(feature = "phone", target_os = "macos"))]
+    if let Some(result) = crate::phone::obtain(req, &prompt) {
+        return result;
+    }
+    if req.input_type() == "credentials" {
+        return crate::popup_result(
+            req.lang,
+            crate::popup_for(req.lang, &prompt, true)
+                .output()
+                .map_err(|_| recipient::denied(req.lang).to_owned())?,
+        );
+    }
+    ask(req.lang, &prompt)
 }
 
 #[cfg(test)]
@@ -254,7 +407,7 @@ mod tests {
             kind: Kind::Pipe,
             id: Some("github-token".into()),
             question: None,
-            command: "bestow github-token | gh auth login --with-token".into(),
+            command: "bestow github-token -- /opt/bin/gh auth login --with-token".into(),
             caller: None,
             hidden: true,
             lang: Lang::En,
@@ -263,6 +416,22 @@ mod tests {
             warnings: vec![],
             host: "mac".into(),
         }
+    }
+
+    #[test]
+    fn chooses_fields_from_the_reviewed_request() {
+        let mut r = req();
+        assert_eq!(r.input_type(), "token");
+        r.command = r#""env-file" "/a/.env" "DB_PASSWORD""#.into();
+        assert_eq!(r.input_type(), "password");
+        r.command = r#""env-login" "/a/.env" "USER" "PASSWORD""#.into();
+        assert_eq!(r.input_type(), "credentials");
+        r.kind = Kind::Askpass;
+        r.id = None;
+        r.question = Some("Verification code: ".into());
+        assert_eq!(r.input_type(), "otp");
+        r.hidden = false;
+        assert_eq!(r.input_type(), "username");
     }
 
     #[test]
@@ -310,6 +479,29 @@ mod tests {
     }
 
     #[test]
+    fn provider_paths_and_overrides() {
+        let dir = std::env::temp_dir().join(format!("bestow-choice-{}", std::process::id()));
+        std::fs::create_dir(&dir).unwrap();
+        let cfg = dir.join("config");
+        std::fs::write(
+            &cfg,
+            format!("provider = {}", std::env::current_exe().unwrap().display()),
+        )
+        .unwrap();
+        assert!(choose_user_provider(&cfg, Some("/bin/sh"), &dir).is_err());
+        assert_eq!(
+            choose_user_provider(&cfg, None, &dir).unwrap(),
+            Some(std::env::current_exe().unwrap().canonicalize().unwrap())
+        );
+        assert_eq!(
+            choose_user_provider(&cfg, Some("popup"), &dir).unwrap(),
+            None
+        );
+        assert!(choose_user_provider(&cfg, Some("relative"), &dir).is_err());
+        assert!(choose_user_provider(&cfg, Some("~/missing"), &dir).is_err());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+    #[test]
     fn provider_returns_value_and_receives_request() {
         // Echo back the id field to prove the request arrived on stdin.
         let p = script(
@@ -335,7 +527,7 @@ mod tests {
         );
         let broken = script("broken", "echo boom >&2; exit 2");
         let e = run_provider(&broken, &req()).unwrap_err();
-        assert!(e.contains("boom") && e.contains("(2)"), "{e}");
+        assert_eq!(e, "Provider failed");
         let empty = script("empty", "exit 0");
         assert!(run_provider(&empty, &req()).unwrap_err().contains("Empty"));
     }

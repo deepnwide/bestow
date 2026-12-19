@@ -1,5 +1,5 @@
 //! 팝업 문구 미리보기: `cargo run --example preview [ko|en|ja|zh]`
-//! 실제 bestow / bestow-askpass 와 같은 함수로 문구를 만든다. 인자가 없으면 시스템 언어.
+//! 실제 bestow 와 같은 함수로 문구를 만든다. 인자가 없으면 시스템 언어.
 
 use bestow::{Lang, askpass_texts, bestow_texts, detect_lang};
 
@@ -25,22 +25,16 @@ fn main() {
     let (m, w) = bestow_texts(
         lang,
         "github-token",
-        "bestow github-token | gh auth login --with-token",
+        "/opt/homebrew/bin/gh auth login --with-token",
     );
     show("bestow — ok", &m, &w, true);
-
-    let (m, w) = bestow_texts(lang, "api-key", "bestow api-key | cat");
-    show("bestow — | cat", &m, &w, true);
-
-    let (m, w) = bestow_texts(lang, "api-key", "echo $(bestow api-key)");
-    show("bestow — $(…)", &m, &w, true);
 
     let (m, w, h) = askpass_texts(
         lang,
         "Password:",
         "sudo",
-        "sudo -A -k id -u",
-        Some("SUDO_ASKPASS=… sudo -A -k id -u"),
+        r#""/usr/bin/sudo" "-k" "-A" "--" "/usr/bin/id" "-u" [mac-admin cwd="/"]"#,
+        None,
     );
     show("askpass — sudo", &m, &w, h);
 
@@ -52,13 +46,4 @@ fn main() {
         Some("GIT_ASKPASS=… git push"),
     );
     show("askpass — git username", &m, &w, h);
-
-    let (m, w, h) = askpass_texts(
-        lang,
-        "Password:",
-        "python3",
-        "python3 steal.py",
-        Some("SUDO_ASKPASS=… python3 steal.py"),
-    );
-    show("askpass — unknown", &m, &w, h);
 }

@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>bestow — let your AI agent use secrets without seeing them</title>
-<meta name="description" content="Type a secret once in a popup. bestow pipes it straight to the command that needs it, never into your AI agent's context.">
-<meta property="og:title" content="bestow">
-<meta property="og:description" content="Let your AI agent use secrets without ever seeing them.">
+<title>bestow 1.0.0 — macOS CLI for passwords and tokens</title>
+<meta name="description" content="Pass a password or token from a Mac prompt to a command without pasting it into AI chat. bestow works locally without a phone.">
+<meta property="og:title" content="bestow 1.0.0 · macOS CLI">
+<meta property="og:description" content="Enter passwords and tokens in a Mac prompt and send them to a command through stdin.">
 <meta property="og:image" content="https://deepnwide.github.io/bestow/img/social-preview.png">
 <meta property="og:url" content="https://deepnwide.github.io/bestow/">
 <meta name="twitter:card" content="summary_large_image">
@@ -17,7 +17,24 @@
     --mono: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
   }
   * { box-sizing: border-box; }
-  html { scroll-behavior: smooth; }
+  @media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 4px; }
+  .version { color: var(--ok); font: 15px/1.5 var(--mono); margin: 0 0 1rem; }
+  .hint { font-size: 15px; color: #b7c4d3; }
+  main section:first-child { padding-top: 36px; }
+  .hero .cmdbox .cmd { font-size: 14px; padding-right: 70px; }
+  .agent { max-width: 52rem; }
+  summary { color: var(--accent); padding: 12px 0; cursor: pointer; }
+  .agent .cmd { font: inherit; font-size: 16px; line-height: 1.7; padding-top: 16px; }
+  .agent .cmdbox .cmd { padding-right: 88px; }
+  @media (max-width: 580px) {
+    .agent .cmdbox .cmd { padding: 54px 14px 14px; }
+    .cmdbox .cmd { padding-right: 70px; }
+    .copy { padding: 4px 7px; }
+  }
+  #mobile p { max-width: 46rem; }
+  .cmdbox { min-width: 0; }
+  .langs button, .copy { min-height: 44px; }
   body {
     margin: 0; color: var(--text);
     background: radial-gradient(1100px 620px at 78% 120px, #1e2a44 0%, rgba(13,17,23,0) 70%) no-repeat, var(--bg);
@@ -40,21 +57,21 @@
   }
   .langs button[aria-pressed="true"] { color: var(--text); border-color: var(--accent); }
   .hero {
-    display: grid; grid-template-columns: 1.05fr 1fr; gap: 40px; align-items: center;
+    display: grid; grid-template-columns: minmax(0,1.12fr) minmax(0,1fr); gap: 40px; align-items: center;
     padding: 56px 0 64px;
   }
-  h1 { font-size: 64px; line-height: 1.05; margin: 0 0 18px; letter-spacing: -2px; }
+  h1 { font-size: clamp(40px,4.2vw,56px); line-height: 1.15; text-wrap: balance; margin: 0 0 18px; letter-spacing: -2px; }
   .lead { font-size: 21px; color: #c9d1d9; margin: 0 0 28px; }
   .cmd {
-    font-family: var(--mono); font-size: 15px; background: var(--panel);
+    font-family: var(--mono); font-size: 15px; line-height: 1.65; background: var(--panel);
     border: 1px solid var(--line); border-radius: 10px; padding: 14px 18px;
     overflow-x: auto; white-space: pre;
   }
   .cmd .p { color: var(--ok); } .cmd .k { color: #79c0ff; } .cmd .c { color: var(--muted); }
   .cmdbox { position: relative; }
-  .cmdbox .cmd { padding-right: 84px; }
+  .cmdbox .cmd { padding-right: 84px; white-space: pre-wrap; }
   .copy {
-    position: absolute; top: 9px; right: 9px; font-size: 12px; padding: 4px 10px;
+    position: absolute; top: 6px; right: 6px; font-size: 12px; padding: 4px 10px;
     background: #21262d; color: var(--text); border: 1px solid var(--line); border-radius: 6px; cursor: pointer;
   }
   .copy:hover { border-color: var(--accent); }
@@ -63,16 +80,12 @@
     display: inline-block; padding: 11px 20px; border-radius: 8px; font-weight: 600;
     border: 1px solid var(--line); color: var(--text);
   }
-  .btn.primary { background: #238636; border-color: #2ea043; color: #fff; }
+  .btn.primary { background: #1e7130; border-color: #2ea043; color: #fff; }
   .btn:hover { text-decoration: none; filter: brightness(1.1); }
   .hero img { width: 100%; filter: drop-shadow(0 30px 60px rgba(0,0,0,.5)); }
   section { padding: 56px 0; border-top: 1px solid #21262d; }
   h2 { font-size: 32px; margin: 0 0 8px; letter-spacing: -.5px; }
   .sub { color: var(--muted); margin: 0 0 28px; }
-  table { width: 100%; border-collapse: collapse; font-size: 16px; }
-  th, td { text-align: left; padding: 12px 14px; border-bottom: 1px solid var(--line); vertical-align: top; }
-  th { color: var(--muted); font-weight: 600; }
-  td.bad { color: #ffa198; }
   .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
   .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 22px; }
   .card .n { font-family: var(--mono); color: var(--accent); font-size: 14px; }
@@ -85,12 +98,19 @@
   ul.check li { padding-left: 28px; position: relative; margin: 8px 0; }
   ul.check li::before { content: "✓"; position: absolute; left: 0; color: var(--ok); font-weight: 700; }
   ul.cross li::before { content: "!"; color: var(--warn); }
+  .install h4 { margin: 20px 0 8px; }
   .install h3 { margin: 26px 0 10px; font-size: 18px; }
   footer { padding: 36px 0 60px; color: var(--muted); font-size: 14px; border-top: 1px solid #21262d; }
   @media (max-width: 860px) {
     .hero, .split { grid-template-columns: 1fr; }
     .steps { grid-template-columns: 1fr; }
-    h1 { font-size: 44px; }
+    h1 { font-size: clamp(34px,7vw,44px); }
+    .hero { gap: 18px; padding: 32px 0; }
+    .hero img { max-width: 480px; justify-self:center; }
+    section { padding: 36px 0; }
+    h2 { font-size: 26px; }
+    nav .right { flex-wrap: wrap; gap: 8px; }
+    .cmd { white-space: pre-wrap; font-size: 14px; }
   }
 </style>
 </head>
@@ -108,11 +128,13 @@
 
   <header class="hero">
     <div>
-      <h1 data-i18n="h1">Let your AI agent use secrets without seeing them.</h1>
-      <p class="lead" data-i18n="lead">Type the secret once in a popup. It goes straight down a pipe to the command that needs it. Never into the chat, a file, or the model's context.</p>
+      <p class="version">bestow 1.0.0 · macOS CLI</p>
+      <h1 data-i18n="h1">Send passwords to commands, without pasting them into AI chat.</h1>
+      <p class="lead" data-i18n="lead">bestow is an open-source macOS CLI. When your AI agent runs a command, check the recipient in a Mac prompt and enter your password or token. bestow passes it through standard input.</p>
       <div class="cmd"><span class="p">$</span> <span class="k">bestow</span> github-token | gh auth login --with-token</div>
+      <p class="hint" data-i18n="local">Works on your Mac without a phone. When unpaired, bestow makes no network requests. The receiving command and custom providers can connect independently.</p>
       <div class="ctas">
-        <a class="btn primary" href="#install" data-i18n="cta_install">Install</a>
+        <a class="btn primary" href="#install" data-i18n="cta_install">Install the CLI</a>
         <a class="btn" href="https://github.com/deepnwide/bestow" data-i18n="cta_github">View on GitHub</a>
       </div>
     </div>
@@ -120,175 +142,268 @@
   </header>
 </div>
 
+<main>
 <section>
   <div class="wrap">
-    <h2 data-i18n="why_h">Every workaround leaks</h2>
-    <p class="sub" data-i18n="why_sub">Coding agents keep needing tokens and passwords. The usual ways to hand them over all end up in the model's context.</p>
-    <table>
-      <thead><tr><th data-i18n="why_c1">What people do</th><th data-i18n="why_c2">Where the secret ends up</th></tr></thead>
-      <tbody>
-        <tr><td data-i18n="why_r1a">Paste the key into the chat</td><td class="bad" data-i18n="why_r1b">Model context, transcript, logs</td></tr>
-        <tr><td data-i18n="why_r2a">"The key is in ~/secrets.txt"</td><td class="bad" data-i18n="why_r2b">The agent runs cat and it is in the context anyway</td></tr>
-        <tr><td><code>export API_KEY=…</code></td><td class="bad" data-i18n="why_r3b">Shell history, env, the agent's context</td></tr>
-      </tbody>
-    </table>
-  </div>
-</section>
-
-<section>
-  <div class="wrap">
-    <h2 data-i18n="how_h">The agent gets a pipe, never the value</h2>
-    <p class="sub" data-i18n="how_sub">One rule, enforced by the tool itself.</p>
+    <h2 data-i18n="how_h">How the pipe works</h2>
+    <p class="sub" data-i18n="how_sub">In the example above, gh signs in to GitHub using a token you enter on the Mac.</p>
     <div class="steps">
-      <div class="card"><div class="n">01</div><h3 data-i18n="s1h">Pipe only</h3><p data-i18n="s1p">bestow refuses unless its output is a pipe. Run alone, an agent's output is captured to a file, so that is refused.</p></div>
-      <div class="card"><div class="n">02</div><h3 data-i18n="s2h">You see the whole command</h3><p data-i18n="s2p">It reads the full command line and shows it in the popup, so you know exactly who receives the secret.</p></div>
-      <div class="card"><div class="n">03</div><h3 data-i18n="s3h">Typed, masked, gone</h3><p data-i18n="s3p">You type into a masked field. The value goes to the pipe and is never printed. Nothing is stored.</p></div>
-    </div>
-  </div>
-</section>
-
-<section>
-  <div class="wrap split">
-    <div>
-      <h2 data-i18n="warn_h">Risky commands are stopped first</h2>
-      <p class="sub" data-i18n="warn_sub">If the value would become visible, for example piped into cat, tee or base64, or captured with $(…), a warning appears before the input box. The default button is Deny.</p>
-    </div>
-    <img class="narrow" src="img/popup-warning.png" alt="Warning: the receiving command 'cat' can print the value">
-  </div>
-</section>
-
-<section>
-  <div class="wrap split">
-    <img src="img/askpass-sudo.png" alt="bestow-askpass popup for sudo">
-    <div>
-      <h2 data-i18n="ask_h">sudo, git and ssh passwords too</h2>
-      <p class="sub" data-i18n="ask_sub">They ask on the terminal, not stdin. Point their askpass variable at bestow-askpass and the password goes only to them.</p>
-      <div class="cmd">SUDO_ASKPASS="$(command -v bestow-askpass)" sudo -A …
-GIT_ASKPASS="$(command -v bestow-askpass)" git push</div>
+      <div class="card"><div class="n">01</div><h3 data-i18n="s1h">Name the request</h3><p data-i18n="s1p">github-token is a label. The token itself never goes in the command.</p></div>
+      <div class="card"><div class="n">02</div><h3 data-i18n="s2h">Review the destination</h3><p data-i18n="s2p">bestow identifies the program reading the pipe. Check the command and arguments in the Mac prompt.</p></div>
+      <div class="card"><div class="n">03</div><h3 data-i18n="s3h">Enter the token</h3><p data-i18n="s3p">If you recognize the request, enter the token. bestow sends it to gh through the pipe. Decline unfamiliar requests.</p></div>
     </div>
   </div>
 </section>
 
 <section id="install" class="install">
   <div class="wrap">
-    <h2 data-i18n="inst_h">Install</h2>
-    <h3 data-i18n="inst_ai">Fastest: let your agent do it</h3>
-    <p class="sub" data-i18n="inst_ai_sub">Paste this into Claude Code, Codex, Gemini CLI or any other coding agent. It installs everything and runs a test popup with you.</p>
-    <div class="cmd">Install bestow by following https://raw.githubusercontent.com/deepnwide/bestow/main/INSTALL.md</div>
+    <h2 data-i18n="inst_h">Install bestow on your Mac</h2>
+    <h3 data-i18n="inst_ai">Ask your AI agent to install the CLI</h3>
+    <p class="sub" data-i18n="inst_ai_sub">Copy this request into Claude Code, Codex or another coding agent.</p>
+    <h4 data-i18n="inst_1">Official signed release (recommended)</h4>
+    <div class="agent"><div class="cmd" data-i18n="prompt">Install bestow on my Mac using the official signed release. Verify SHA-256, the Simhong signature and Apple notarization. Stop if unavailable or verification fails. Ask before replacing files, changing PATH or building from source. Run bestow demo | wc -c and let me enter a dummy value. Do not pair a phone.
+https://github.com/deepnwide/bestow/releases
+https://github.com/deepnwide/bestow/blob/main/INSTALL.md</div></div>
+    <details class="agent"><summary data-i18n="build_label">Ask the agent to build from source instead</summary>
+      <div class="cmd" data-i18n="build_prompt">Build and install bestow from the official repository on my Mac. Show me the commit for review. Ask before running build scripts, installing dependencies, replacing files or changing PATH. Use the source installer in that commit’s INSTALL.md. Run bestow demo | wc -c with my dummy input. Do not pair a phone.
+https://github.com/deepnwide/bestow/blob/main/INSTALL.md</div>
+    </details>
     <h3 data-i18n="inst_manual">Or install it yourself</h3>
-    <p class="sub" data-i18n="inst_sub">macOS · Rust 1.85+ (brew install rustup && rustup default stable)</p>
-    <h3 data-i18n="inst_1">1. Install the binaries</h3>
-    <div class="cmd">cargo install --git https://github.com/deepnwide/bestow --locked</div>
-    <h3 data-i18n="inst_2">2. Teach your agent (skill)</h3>
-    <div class="cmd"><span class="c"># Claude Code</span>
-mkdir -p ~/.claude/skills/bestow && curl -fsSL https://raw.githubusercontent.com/deepnwide/bestow/main/skills/bestow/SKILL.md -o ~/.claude/skills/bestow/SKILL.md
+    <h4><a href="https://github.com/deepnwide/bestow/releases" data-i18n="inst_1">Official signed release (recommended)</a></h4>
+    <p data-i18n="rel_help">Download the macOS tar.gz for your chip and SHA256SUMS to ~/Downloads. Review the matching release tag and run this in its checkout. Replace vX.Y.Z with the downloaded tag. The installer checks SHA-256, the Developer ID signature and Apple notarization.</p>
+    <div class="cmd">python3 -I scripts/install-cli.py release ~/Downloads vX.Y.Z</div>
+    <h4 data-i18n="src_title">Build from source</h4>
+    <p data-i18n="src_help">Install Xcode Command Line Tools and stable Rust. Review the commit and use a clean checkout. Local builds lack a distribution signature and notarization. bestow goes in ~/.local/bin. Existing files are preserved.</p>
+    <div class="cmd">python3 -I scripts/install-cli.py source</div>
+    <p><a href="https://github.com/deepnwide/bestow/blob/main/INSTALL.md">INSTALL.md</a></p>
+    <div class="cmd">export PATH="$HOME/.local/bin:$PATH"
+bestow --version</div>
 
-<span class="c"># Codex, Gemini CLI, Antigravity, GitHub Copilot, OpenCode, Cursor, Windsurf, Amp</span>
-mkdir -p ~/.agents/skills/bestow && curl -fsSL https://raw.githubusercontent.com/deepnwide/bestow/main/skills/bestow/SKILL.md -o ~/.agents/skills/bestow/SKILL.md</div>
-    <h3 data-i18n="inst_3">3. Try it</h3>
-    <div class="cmd"><span class="p">$</span> bestow demo | wc -c   <span class="c" data-i18n="inst_3c"># type anything; you only see the count</span></div>
+    <h3 data-i18n="inst_3">Try it locally</h3>
+    <div class="cmd"><span class="p">$</span> bestow demo | wc -c</div>
+    <p class="hint" data-i18n="inst_3c">Enter abc in the Mac prompt. The terminal should show a byte count of 3.</p>
+    <p><a href="https://github.com/deepnwide/bestow/blob/main/skills/bestow/SKILL.md" data-i18n="inst_2">Optional AI agent skill · SKILL.md</a></p>
   </div>
 </section>
 
 <section>
   <div class="wrap split">
     <div>
-      <h2 data-i18n="sec_h">What it guarantees</h2>
+      <h2 data-i18n="warn_h">Choose a command that keeps its input private</h2>
+      <p class="sub" data-i18n="warn_sub">bestow blocks direct pipes to cat and tee. Other commands can print or log input. They start immediately and can act on empty input if you decline.</p>
+    </div>
+    <div class="cmd">bestow registry | docker login --username USER --password-stdin</div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap split">
+    <img src="img/askpass-sudo.png" alt="bestow popup for sudo">
+    <div>
+      <h2 data-i18n="ask_h">sudo, git and ssh passwords too</h2>
+      <p class="sub" data-i18n="ask_sub">Start sudo through bestow. For Git and SSH, set the askpass variable for that command.</p>
+      <div class="cmd">bestow mac-admin -- sudo /usr/bin/command …
+GIT_ASKPASS="$(command -v bestow)" git push</div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap split">
+    <div>
+      <h2 data-i18n="sec_h">What bestow checks</h2>
       <ul class="check">
-        <li data-i18n="g1">The value is written only to a pipe.</li>
-        <li data-i18n="g2">There is no command to read a value back. Nothing is stored.</li>
-        <li data-i18n="g3">Every use needs your approval, with the full command shown.</li>
+        <li data-i18n="g1">Capture alone is insufficient. The pipe must have an identifiable reader.</li>
+        <li data-i18n="g2">The -- form suppresses the receiving program’s stdout and stderr.</li>
+        <li data-i18n="g3">Review the immediate recipient before sending.</li>
       </ul>
     </div>
     <div>
       <h2 data-i18n="lim_h">What it does not</h2>
       <ul class="check cross">
         <li data-i18n="l1">You approving a bad command. Read the popup.</li>
-        <li data-i18n="l2">The receiving program printing the value later.</li>
+        <li data-i18n="l2">A tool can log input. Anyone with access can read a saved .env file.</li>
         <li data-i18n="l3">Malware already running as your user.</li>
       </ul>
     </div>
   </div>
 </section>
 
+<section id="mobile">
+  <div class="wrap">
+    <h2 data-i18n="mobile">Optional phone approval</h2>
+    <p data-i18n="mobile_intro">Away from your Mac? Pair the optional bestow app for iOS or Android to review commands and enter values remotely. Skip this step to keep using the Mac prompt.</p>
+    <!-- Add verified store links and download QR codes here after the apps are public.
+         Keep store QR codes distinct from the private pairing QR generated on the Mac. -->
+    <div class="cmd">bestow pair</div>
+    <p data-i18n="pair_help">Run this command on your Mac. Scan the private QR code shown on the Mac with bestow. Confirm on both devices only if all six digits match.</p>
+    <details class="agent"><summary data-i18n="pair_label">Ask your agent to start pairing</summary>
+      <div class="cmd" data-i18n="pair_prompt">Use my installed bestow CLI. Check bestow --help for phone support, then run bestow pair on my Mac. I will scan and confirm both codes myself. Never capture the QR, codes or secrets.</div>
+    </details>
+  </div>
+</section>
+</main>
+
 <div class="wrap">
   <footer>
-    <span data-i18n="foot">bestow is early (v0.1), tested on macOS with Claude Code. Phone approval, Windows and Linux are on the roadmap.</span><br>
+    <span data-i18n="foot">Open-source macOS CLI</span><br>
     <a href="https://github.com/deepnwide/bestow">GitHub</a> · <a href="https://github.com/deepnwide/bestow/blob/main/SECURITY.md">Security</a> · Apache-2.0 License
   </footer>
 </div>
 
 <script>
 const T = {
-  ko: {
-    h1: "AI 에이전트가 비밀을 보지 않고 쓰게 하세요.",
-    lead: "비밀은 팝업에 한 번 입력합니다. 값은 파이프를 타고 그 값이 필요한 명령에게만 갑니다. 채팅에도, 파일에도, 모델의 컨텍스트에도 남지 않습니다.",
-    cta_install: "설치하기", cta_github: "GitHub에서 보기",
-    why_h: "흔한 방법은 모두 샙니다", why_sub: "코딩 에이전트는 토큰과 비밀번호를 자주 필요로 합니다. 흔히 넘겨주는 방법은 결국 모두 모델의 컨텍스트에 들어갑니다.",
-    why_c1: "흔한 방법", why_c2: "비밀이 남는 곳",
-    why_r1a: "채팅에 키를 붙여넣기", why_r1b: "모델 컨텍스트, 대화 기록, 로그",
-    why_r2a: "\"키는 ~/secrets.txt에 있어\"", why_r2b: "에이전트가 cat하는 순간 컨텍스트로 들어감",
-    why_r3b: "셸 기록, env, 에이전트 컨텍스트",
-    how_h: "에이전트에게는 파이프만, 값은 주지 않습니다", how_sub: "규칙은 하나이고, 도구가 직접 지킵니다.",
-    s1h: "파이프로만", s1p: "출력이 파이프가 아니면 거부합니다. 에이전트가 단독 실행하면 출력이 파일로 캡처되므로 거부됩니다.",
-    s2h: "명령 전체가 보입니다", s2p: "전체 명령줄을 읽어 팝업에 보여줍니다. 누가 비밀을 받는지 정확히 확인할 수 있습니다.",
-    s3h: "입력하고, 가리고, 끝", s3p: "가려진 칸에 입력하면 값은 파이프로만 가고 출력되지 않습니다. 아무것도 저장하지 않습니다.",
-    warn_h: "위험한 명령은 먼저 막습니다", warn_sub: "값이 보이게 되는 경우, 예를 들어 cat, tee, base64로 넘기거나 $(…)로 받으면 입력창 전에 경고가 뜹니다. 기본 버튼은 거부입니다.",
-    ask_h: "sudo, git, ssh 비밀번호도", ask_sub: "이 명령들은 stdin이 아니라 터미널에서 묻습니다. askpass 변수를 bestow-askpass로 지정하면 비밀번호는 그 명령에게만 갑니다.",
-    inst_h: "설치", inst_sub: "macOS · Rust 1.85 이상 (brew install rustup && rustup default stable)",
-    inst_1: "1. 실행 파일 설치", inst_2: "2. 에이전트에게 알려주기 (스킬)", inst_ai: "가장 빠른 방법: 에이전트에게 맡기기", inst_ai_sub: "Claude Code, Codex, Gemini CLI 등 코딩 에이전트에게 아래 한 줄을 붙여넣으세요. 설치부터 시험 팝업까지 알아서 진행합니다.", inst_manual: "또는 직접 설치", inst_3: "3. 시험해 보기", inst_3c: "# 아무 값이나 입력하면 글자 수만 보입니다",
-    sec_h: "보장하는 것", g1: "값은 파이프로만 쓰입니다.", g2: "값을 다시 꺼내는 명령이 없습니다. 아무것도 저장하지 않습니다.", g3: "매번 전체 명령을 보고 승인해야 합니다.",
-    lim_h: "막지 못하는 것", l1: "사용자가 나쁜 명령을 승인하는 경우. 팝업을 꼭 읽어 주세요.", l2: "받는 프로그램이 나중에 값을 다시 출력하는 경우.", l3: "이미 같은 사용자 권한으로 실행 중인 악성 프로그램.",
-    foot: "bestow는 초기 단계(v0.1)이며 macOS와 Claude Code에서 시험했습니다. 폰 승인, Windows, Linux 지원을 준비 중입니다."
+  "ko": {
+    "h1": "비밀번호는 채팅에 붙여넣지 말고 명령에 직접 전달하세요.",
+    "lead": "bestow는 macOS용 오픈소스 CLI입니다. AI가 명령을 실행하면 Mac 입력창에서 받을 프로그램을 확인하고 비밀번호나 토큰을 입력하세요. bestow가 표준 입력으로 전달합니다.",
+    "cta_install": "CLI 설치하기",
+    "cta_github": "GitHub에서 보기",
+    "how_h": "명령에 값을 전달하는 과정",
+    "how_sub": "위 예시에서는 Mac 입력창에 토큰을 입력하면 gh가 그 토큰으로 GitHub에 로그인합니다.",
+    "s1h": "요청 이름 지정",
+    "s1p": "github-token은 요청을 구분하는 이름입니다. 명령에는 실제 토큰을 적지 않습니다.",
+    "s2h": "수신 대상 확인",
+    "s2p": "bestow가 파이프에서 값을 읽는 프로그램을 확인합니다. Mac 입력창에서 명령과 인자를 살펴보세요.",
+    "s3h": "토큰 입력",
+    "s3p": "요청한 작업이 맞으면 토큰을 입력하세요. bestow가 파이프로 gh에 전달합니다. 모르는 요청은 거절하세요.",
+    "warn_h": "입력값을 출력하지 않는 명령을 쓰세요",
+    "warn_sub": "cat과 tee로 직접 보내는 요청은 차단합니다. 다른 명령도 값을 출력하거나 기록할 수 있습니다. 파이프 오른쪽 명령은 즉시 실행되며 거부하면 빈 입력을 받을 수 있습니다.",
+    "ask_h": "sudo, git, ssh 비밀번호도",
+    "ask_sub": "sudo는 bestow에서 실행하세요. Git과 SSH는 해당 명령에만 askpass 변수를 지정하세요.",
+    "inst_h": "Mac에 bestow 설치하기",
+    "inst_1": "공식 서명 배포판 설치 (권장)",
+    "rel_help": "공식 릴리스에서 Mac에 맞는 tar.gz와 SHA256SUMS를 ~/Downloads에 받으세요. 받은 태그의 소스를 확인하고 해당 폴더에서 실행하세요. vX.Y.Z를 받은 태그로 바꾸세요. 설치 도구가 SHA-256, Developer ID 서명과 Apple 공증을 확인합니다.",
+    "src_title": "소스 빌드",
+    "src_help": "Xcode 명령줄 도구와 최신 안정판 Rust가 필요합니다. 빌드할 커밋을 검토한 뒤 변경 사항이 없는 저장소 폴더에서 실행하세요. 직접 빌드한 파일에는 배포 서명과 공증이 없습니다. bestow를 ~/.local/bin에 설치합니다. 기존 파일은 덮어쓰지 않습니다.",
+    "pair_help": "Mac에서 위 명령을 실행하세요. Mac에 표시되는 개인용 QR 코드를 bestow 앱으로 스캔하고, 두 화면의 여섯 자리가 같을 때만 양쪽에서 확인하세요.",
+    "inst_2": "AI 에이전트용 스킬 (선택) · SKILL.md",
+    "inst_ai": "AI에게 CLI 설치 맡기기",
+    "inst_ai_sub": "아래 문장을 복사해 Claude Code나 Codex 등 작업 중인 AI에게 보내세요.",
+    "inst_manual": "또는 직접 설치",
+    "inst_3": "Mac에서 시험해 보기",
+    "inst_3c": "Mac 입력창에 abc를 입력하세요. 터미널에 바이트 수 3이 표시됩니다.",
+    "sec_h": "bestow가 확인하는 것",
+    "g1": "출력 캡처만으로는 값을 받을 수 없습니다. 실제 파이프 수신자를 확인합니다.",
+    "g2": "-- 방식은 수신 프로그램의 표준 출력과 오류 출력을 숨깁니다.",
+    "g3": "전송 전 값을 직접 받을 프로그램을 확인하세요.",
+    "lim_h": "막지 못하는 것",
+    "l1": "사용자가 나쁜 명령을 승인하는 경우. 팝업을 꼭 읽어 주세요.",
+    "l2": "프로그램의 별도 로그와 저장된 .env 파일은 읽기 권한이 있으면 볼 수 있습니다.",
+    "l3": "이미 같은 사용자 권한으로 실행 중인 악성 프로그램.",
+    "foot": "macOS용 오픈소스 CLI",
+    "local": "Mac만으로 쓸 수 있습니다. 폰을 연결하지 않으면 bestow는 외부 요청을 보내지 않습니다. 수신 명령과 별도로 설정한 입력 프로그램은 자체적으로 통신할 수 있습니다.",
+    "prompt": "Mac에 bestow 공식 서명 배포판을 설치해 주세요. SHA-256, Simhong 서명과 Apple 공증을 확인하세요. 배포판이 없거나 검증에 실패하면 멈춰 주세요. 기존 파일 교체, PATH 변경, 소스 빌드 전에는 물어보세요. bestow demo | wc -c 를 실행하면 제가 테스트 값을 입력할게요. 폰은 연결하지 마세요.\nhttps://github.com/deepnwide/bestow/releases\nhttps://github.com/deepnwide/bestow/blob/main/INSTALL.md",
+    "mobile": "선택 기능 · 폰에서 승인하기",
+    "mobile_intro": "자리를 비운 동안에도 명령을 확인하고 값을 입력하려면 iOS 또는 Android용 bestow 앱을 연결하세요. Mac에서만 쓸 때는 이 단계를 건너뛰세요.",
+    "copy": "복사",
+    "build_label": "소스 빌드를 맡길 때 쓸 문구",
+    "pair_label": "AI에게 페어링 시작 요청하기",
+    "pair_prompt": "설치된 bestow의 --help에서 폰 연결 지원을 확인하고 Mac에서 bestow pair를 실행해 주세요. 제가 직접 스캔하고 두 기기에서 번호를 비교해 확인할게요. QR, 확인 번호, 비밀 값은 캡처하지 마세요.",
+    "build_prompt": "Mac에 bestow를 공식 저장소의 소스에서 빌드해 설치해 주세요. 검토할 커밋을 먼저 보여주고 빌드 스크립트 실행, 의존성 설치, 기존 파일 교체, PATH 변경 전에는 물어보세요. 해당 커밋의 INSTALL.md에 따라 소스 설치 후 bestow demo | wc -c 를 실행하면 제가 테스트 값을 입력할게요. 폰은 연결하지 마세요.\nhttps://github.com/deepnwide/bestow/blob/main/INSTALL.md"
   },
-  ja: {
-    h1: "AI エージェントに、シークレットを見せずに使わせる。",
-    lead: "シークレットはポップアップに一度だけ入力します。値はパイプを通って、それを必要とするコマンドにだけ渡ります。チャットにも、ファイルにも、モデルのコンテキストにも残りません。",
-    cta_install: "インストール", cta_github: "GitHub で見る",
-    why_h: "よくある方法はどれも漏れる", why_sub: "コーディングエージェントはトークンやパスワードを頻繁に必要とします。よくある渡し方は、結局どれもモデルのコンテキストに入ります。",
-    why_c1: "よくあるやり方", why_c2: "シークレットが残る場所",
-    why_r1a: "チャットにキーを貼り付ける", why_r1b: "モデルのコンテキスト、会話ログ、各種ログ",
-    why_r2a: "「キーは ~/secrets.txt にあるよ」", why_r2b: "エージェントが cat した時点でコンテキストに入る",
-    why_r3b: "シェル履歴、env、エージェントのコンテキスト",
-    how_h: "渡すのはパイプだけ。値は渡さない", how_sub: "ルールはひとつ。ツール自身が守ります。",
-    s1h: "パイプだけ", s1p: "出力がパイプでなければ拒否します。エージェントが単独で実行すると出力はファイルにキャプチャされるため、拒否されます。",
-    s2h: "コマンド全体が見える", s2p: "コマンドライン全体を読み取りポップアップに表示します。誰がシークレットを受け取るのかを正確に確認できます。",
-    s3h: "入力して、隠して、終わり", s3p: "マスクされた欄に入力すると、値はパイプにだけ渡り、出力されません。何も保存しません。",
-    warn_h: "危険なコマンドは先に止める", warn_sub: "値が見えてしまう場合、たとえば cat・tee・base64 に渡す、$(…) で受け取るといった場合は、入力欄の前に警告が出ます。既定のボタンは拒否です。",
-    ask_h: "sudo・git・ssh のパスワードも", ask_sub: "これらは stdin ではなくターミナルで尋ねます。askpass 変数を bestow-askpass にすれば、パスワードはそのコマンドにだけ渡ります。",
-    inst_h: "インストール", inst_sub: "macOS · Rust 1.85 以上 (brew install rustup && rustup default stable)",
-    inst_1: "1. バイナリをインストール", inst_2: "2. エージェントに教える (スキル)", inst_ai: "いちばん速い方法: エージェントに任せる", inst_ai_sub: "Claude Code、Codex、Gemini CLI などのコーディングエージェントに次の1行を貼り付けてください。インストールからテスト用ポップアップまで進めてくれます。", inst_manual: "または手動でインストール", inst_3: "3. 試す", inst_3c: "# 何か入力すると文字数だけが表示されます",
-    sec_h: "保証すること", g1: "値はパイプにだけ書き込まれます。", g2: "値を取り出すコマンドはありません。何も保存しません。", g3: "毎回、コマンド全体を見て承認する必要があります。",
-    lim_h: "防げないこと", l1: "あなたが悪いコマンドを承認した場合。ポップアップを必ず読んでください。", l2: "受け取ったプログラムが後で値を出力する場合。", l3: "同じユーザー権限ですでに動いているマルウェア。",
-    foot: "bestow は初期段階 (v0.1) で、macOS と Claude Code で検証しています。スマートフォンでの承認、Windows、Linux はロードマップにあります。"
+  "ja": {
+    "h1": "パスワードをチャットに貼らず、コマンドに渡す。",
+    "lead": "bestow は macOS 用のオープンソース CLI です。AI がコマンドを実行したら、Mac の入力画面で送信先を確認し、パスワードやトークンを入力します。bestow が標準入力で渡します。",
+    "cta_install": "CLI をインストール",
+    "cta_github": "GitHub で見る",
+    "how_h": "パイプで値を渡す仕組み",
+    "how_sub": "上の例では、Mac で入力したトークンを使って gh が GitHub にログインします。",
+    "s1h": "リクエストに名前を付ける",
+    "s1p": "github-token はリクエストの名前です。トークン自体はコマンドに書きません。",
+    "s2h": "送信先を確認",
+    "s2p": "bestow がパイプの読み取り先を特定します。Mac でコマンドと引数を確認してください。",
+    "s3h": "トークンを入力する",
+    "s3p": "心当たりがあればトークンを入力します。bestow がパイプで gh に渡します。不明なリクエストは拒否してください。",
+    "warn_h": "入力値を表示しないコマンドを選ぶ",
+    "warn_sub": "cat や tee への直接の送信は拒否します。他のコマンドも入力を出力・記録できます。パイプの右側はすぐに起動し、拒否時に空の入力を受け取ります。",
+    "ask_h": "sudo・git・ssh のパスワードも",
+    "ask_sub": "sudo は bestow から実行します。Git と SSH ではそのコマンドにだけ askpass を設定します。",
+    "inst_h": "Mac に bestow をインストール",
+    "inst_1": "公式署名版（推奨）",
+    "rel_help": "Mac のチップに合う tar.gz と SHA256SUMS を ~/Downloads に保存します。対応するリリースタグを確認し、そのソースのフォルダで実行します。 vX.Y.Z を取得したタグに置き換えます。SHA-256、Developer ID 署名、Apple の公証を検証します。",
+    "src_title": "ソースからビルド",
+    "src_help": "Xcode コマンドラインツールと安定版 Rust が必要です。ビルド対象のコミットを確認し、変更のない作業ツリーで実行します。ローカルビルドには配布署名と公証がありません。 bestow を ~/.local/bin に入れます。既存ファイルは上書きしません。",
+    "pair_help": "Mac で上のコマンドを実行し、表示された非公開の QR コードを bestow アプリで読み取ります。6 桁の数字が一致する場合のみ両方で確認してください。",
+    "inst_2": "AI 用スキル（任意）· SKILL.md",
+    "inst_ai": "AI に CLI のインストールを依頼する",
+    "inst_ai_sub": "下の文章をコピーして Claude Code や Codex などに送ってください。",
+    "inst_manual": "または手動でインストール",
+    "inst_3": "Mac で試す",
+    "inst_3c": "Mac の入力画面で abc を入力します。ターミナルにバイト数の 3 が表示されます。",
+    "sec_h": "bestow が確認すること",
+    "g1": "パイプの受信先を特定できない場合は送信しません。",
+    "g2": "-- 形式では受信先の標準出力と標準エラーを破棄します。",
+    "g3": "送信前に直接の受信先を確認します。",
+    "lim_h": "防げないこと",
+    "l1": "あなたが悪いコマンドを承認した場合。ポップアップを必ず読んでください。",
+    "l2": "ツールのログや保存された .env は権限があれば読めます。",
+    "l3": "同じユーザー権限ですでに動いているマルウェア。",
+    "foot": "macOS 用オープンソース CLI",
+    "local": "Mac だけで使えます。未接続時に bestow は外部通信を行いません。受け取り側のコマンドや独自の入力プロバイダーは別途通信できます。",
+    "prompt": "Mac に bestow の公式署名版をインストールしてください。SHA-256、Simhong の署名、Apple の公証を確認し、配布版がない場合や検証に失敗した場合は中止してください。上書き、PATH の変更、ソースからのビルドは事前に確認してください。bestow demo | wc -c を実行したら私がテスト値を入力します。スマホは接続しないでください。\nhttps://github.com/deepnwide/bestow/releases\nhttps://github.com/deepnwide/bestow/blob/main/INSTALL.md",
+    "mobile": "スマホでの承認（任意）",
+    "mobile_intro": "席を離れていてもコマンドを確認して値を入力したい場合は、iOS または Android 版の bestow を接続します。Mac だけで使う場合はこの手順は不要です。",
+    "copy": "コピー",
+    "build_label": "ソースからのビルドを依頼する場合",
+    "pair_label": "AI にペアリングの開始を依頼する",
+    "pair_prompt": "インストール済みの bestow --help でスマホ接続に対応していることを確認し、Mac で bestow pair を実行してください。私が QR を読み取り、両端末の番号を比較して確認します。QR、確認番号、秘密情報を記録しないでください。",
+    "build_prompt": "公式ソースから Mac に bestow をビルドしてインストールしてください。コミットを提示し、スクリプト実行、依存関係の導入、上書き、PATH の変更は事前に確認してください。そのコミットの INSTALL.md に従い、bestow demo | wc -c を実行したら私がテスト値を入力します。スマホは接続しないでください。\nhttps://github.com/deepnwide/bestow/blob/main/INSTALL.md"
   },
-  zh: {
-    h1: "让 AI 代理使用密钥，却看不到它。",
-    lead: "密钥只需在弹窗中输入一次，值会通过管道直接交给需要它的命令。不进入聊天，不写入文件，也不进入模型的上下文。",
-    cta_install: "安装", cta_github: "在 GitHub 查看",
-    why_h: "常见做法都会泄露", why_sub: "编程代理经常需要令牌和密码。常见的传递方式最终都会进入模型的上下文。",
-    why_c1: "常见做法", why_c2: "密钥最终所在之处",
-    why_r1a: "把密钥粘贴到聊天里", why_r1b: "模型上下文、对话记录、日志",
-    why_r2a: "“密钥在 ~/secrets.txt 里”", why_r2b: "代理一 cat，它还是进了上下文",
-    why_r3b: "shell 历史、env、代理的上下文",
-    how_h: "给代理的是管道，而不是值", how_sub: "只有一条规则，由工具本身来保证。",
-    s1h: "只走管道", s1p: "输出不是管道时拒绝执行。代理单独运行时输出会被捕获到文件，因此会被拒绝。",
-    s2h: "完整命令一目了然", s2p: "读取完整命令行并显示在弹窗中，你能清楚看到谁会收到密钥。",
-    s3h: "输入、遮蔽、结束", s3p: "在遮蔽的输入框中输入，值只会进入管道，不会被打印。不存储任何东西。",
-    warn_h: "危险命令会先被拦下", warn_sub: "如果值可能被显示出来，例如传给 cat、tee、base64，或用 $(…) 捕获，会在输入框之前先弹出警告。默认按钮是拒绝。",
-    ask_h: "sudo、git、ssh 密码也可以", ask_sub: "它们在终端中询问，而不是读取 stdin。把 askpass 变量指向 bestow-askpass，密码只会交给它们。",
-    inst_h: "安装", inst_sub: "macOS · Rust 1.85 及以上 (brew install rustup && rustup default stable)",
-    inst_1: "1. 安装可执行文件", inst_2: "2. 告诉你的代理 (技能)", inst_ai: "最快的方式：交给你的代理", inst_ai_sub: "把下面这一行粘贴给 Claude Code、Codex、Gemini CLI 或其他编程代理。它会完成安装，并和你一起弹出测试弹窗。", inst_manual: "或者手动安装", inst_3: "3. 试一试", inst_3c: "# 随便输入些内容，你只会看到字符数",
-    sec_h: "保证的", g1: "值只会写入管道。", g2: "没有读回值的命令。不存储任何东西。", g3: "每次使用都需要你看到完整命令后批准。",
-    lim_h: "无法防护的", l1: "你批准了有问题的命令。请认真阅读弹窗。", l2: "接收程序之后再次打印该值。", l3: "已经以你的用户身份运行的恶意程序。",
-    foot: "bestow 处于早期阶段 (v0.1)，已在 macOS 与 Claude Code 上测试。手机批准、Windows 与 Linux 支持已列入路线图。"
+  "zh": {
+    "h1": "直接把密码交给命令，无需粘贴到 AI 对话中。",
+    "lead": "bestow 是一款开源 macOS 命令行工具。AI 执行命令时，在 Mac 弹窗里核对接收程序并输入密码或令牌，bestow 会通过标准输入将其传给该程序。",
+    "cta_install": "安装 CLI",
+    "cta_github": "在 GitHub 查看",
+    "how_h": "如何通过管道传值",
+    "how_sub": "在上面的示例中，gh 使用你在 Mac 弹窗中输入的令牌登录 GitHub。",
+    "s1h": "为请求命名",
+    "s1p": "github-token 是请求的名称。不要把令牌本身写入命令。",
+    "s2h": "核对接收方",
+    "s2p": "bestow 会识别读取管道的程序。请在 Mac 弹窗里核对命令和参数。",
+    "s3h": "输入令牌",
+    "s3p": "确认是自己的请求后再输入令牌。bestow 会通过管道把令牌传给 gh。请拒绝陌生请求。",
+    "warn_h": "请选择不会打印输入值的命令",
+    "warn_sub": "会拦截直接传给 cat 或 tee 的请求。其他命令也可能显示或记录输入。管道右侧命令会立即启动，拒绝时可能收到空输入。",
+    "ask_h": "sudo、git、ssh 密码也可以",
+    "ask_sub": "请通过 bestow 启动 sudo。对 Git 和 SSH，仅为当前命令设置 askpass 变量。",
+    "inst_h": "在 Mac 上安装 bestow",
+    "inst_1": "官方签名版（推荐）",
+    "rel_help": "将适合 Mac 芯片的 tar.gz 和 SHA256SUMS 下载到 ~/Downloads。核对下载的版本标签，在该标签对应的源码目录下运行。 将 vX.Y.Z 替换为下载的版本标签。安装工具会验证 SHA-256、Developer ID 签名和 Apple 公证。",
+    "src_title": "从源码构建",
+    "src_help": "需要 Xcode 命令行工具和稳定版 Rust。检查要构建的提交，在没有本地修改的源码目录运行。自行构建的程序没有分发签名和公证。 bestow 会安装到 ~/.local/bin，不会覆盖已有文件。",
+    "pair_help": "在 Mac 上运行上述命令，用 bestow 扫描 Mac 显示的私人配对二维码。仅在六位数字完全一致时才在两端确认。",
+    "inst_2": "AI 助手技能（可选）· SKILL.md",
+    "inst_ai": "请 AI 安装 CLI",
+    "inst_ai_sub": "复制下面的内容，发给 Claude Code、Codex 或其他编程助手。",
+    "inst_manual": "或者手动安装",
+    "inst_3": "在 Mac 上试用",
+    "inst_3c": "在 Mac 弹窗中输入 abc，终端应显示字节数 3。",
+    "sec_h": "bestow 的检查项",
+    "g1": "无法识别管道接收方时不会发送。",
+    "g2": "-- 模式会丢弃接收程序的标准输出和错误输出。",
+    "g3": "发送前请确认直接接收程序。",
+    "lim_h": "无法防护的",
+    "l1": "你批准了有问题的命令。请认真阅读弹窗。",
+    "l2": "有权限的程序能读取日志和保存的 .env 文件。",
+    "l3": "已经以你的用户身份运行的恶意程序。",
+    "foot": "开源 macOS 命令行工具",
+    "local": "只用 Mac 即可。未配对时 bestow 不会发起网络请求。接收命令和自行配置的输入程序可独立联网。",
+    "prompt": "请在 Mac 上安装 bestow 官方签名版。核对 SHA-256、Simhong 签名和 Apple 公证。找不到发布版或验证失败时请停止。替换文件、修改 PATH 或从源码构建前请先询问。运行 bestow demo | wc -c 后由我输入测试值。请勿配对手机。\nhttps://github.com/deepnwide/bestow/releases\nhttps://github.com/deepnwide/bestow/blob/main/INSTALL.md",
+    "mobile": "手机批准（可选）",
+    "mobile_intro": "离开 Mac 时也想确认命令并输入内容，可以配对 iOS 或 Android 版 bestow。只在 Mac 上使用时请跳过这一步。",
+    "copy": "复制",
+    "build_label": "让 AI 从源码构建",
+    "pair_label": "让 AI 开始配对",
+    "pair_prompt": "请先用 bestow --help 检查已安装的 CLI 是否支持手机配对，再在 Mac 上运行 bestow pair。我会自行扫码并在两台设备上核对号码。不要记录二维码、验证码或密钥。",
+    "build_prompt": "请从官方仓库源码构建 bestow 并安装到 Mac。先展示提交，运行构建脚本、安装依赖、覆盖文件或修改 PATH 前请先询问。按照该提交的 INSTALL.md 从源码安装，运行 bestow demo | wc -c 后我会自行输入测试值。请勿配对手机。\nhttps://github.com/deepnwide/bestow/blob/main/INSTALL.md"
   }
 };
-const EN = {};
+const EN = { copy: "Copy" };
 document.querySelectorAll("[data-i18n]").forEach(el => { EN[el.dataset.i18n] = el.textContent; });
 const HTML_LANG = { en: "en", ko: "ko", ja: "ja", zh: "zh-CN" };
 function setLang(l) {
   const dict = l === "en" ? EN : T[l];
+  document.title = "bestow 1.0.0 · macOS CLI — " + dict.h1;
   document.querySelectorAll("[data-i18n]").forEach(el => {
     const v = dict[el.dataset.i18n];
     if (v !== undefined) el.textContent = v;
@@ -305,11 +420,12 @@ document.querySelectorAll(".cmd").forEach(cmd => {
   box.appendChild(cmd);
   const btn = document.createElement("button");
   btn.className = "copy"; btn.type = "button"; btn.textContent = "Copy";
+  btn.dataset.i18n = "copy";
   btn.addEventListener("click", async () => {
     const text = cmd.textContent.replace(/^\$ /gm, "").replace(/\s+# [^\n]*$/gm, "").trim();
     try { await navigator.clipboard.writeText(text); btn.textContent = "✓"; }
     catch (e) { btn.textContent = "×"; }
-    setTimeout(() => { btn.textContent = "Copy"; }, 1500);
+    setTimeout(() => { btn.textContent = document.documentElement.lang === "en" ? "Copy" : T[document.documentElement.lang.split("-")[0]].copy; }, 1500);
   });
   box.appendChild(btn);
 });
@@ -319,7 +435,7 @@ if (!start) {
   const nav = (navigator.language || "en").toLowerCase();
   start = nav.startsWith("ko") ? "ko" : nav.startsWith("ja") ? "ja" : nav.startsWith("zh") ? "zh" : "en";
 }
-setLang(start in T || start === "en" ? start : "en");
+setLang(Object.hasOwn(T, start) || start === "en" ? start : "en");
 </script>
 </body>
 </html>

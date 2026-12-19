@@ -2,10 +2,7 @@
 
 # bestow
 
-**Let your AI agent use secrets without ever seeing them.**
-
-You type the secret once in a popup. It goes straight down a pipe to the command that needs it.<br>
-Not into the chat. Not into a file. Not into the model's context.
+bestow is an open-source macOS CLI. When your AI agent runs a command, check the recipient in a Mac prompt and enter your password or token. bestow passes it through standard input.
 
 [![CI](https://github.com/deepnwide/bestow/actions/workflows/ci.yml/badge.svg)](https://github.com/deepnwide/bestow/actions/workflows/ci.yml)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
@@ -14,104 +11,123 @@ Not into the chat. Not into a file. Not into the model's context.
 
 English · [한국어](README.ko.md) · [日本語](README.ja.md) · [简体中文](README.zh-CN.md)
 
-<img src="docs/img/popup.png" width="520" alt="bestow popup: an agent is asking for a secret, showing the exact command that will receive it">
-
 </div>
 
----
+**bestow 1.0.0 · macOS CLI**
 
-## Why
-
-Coding agents (Claude Code, Codex, …) keep needing tokens and passwords. The usual workarounds all leak:
-
-| What people do | Where the secret ends up |
-|---|---|
-| Paste the key into the chat | The model's context, the transcript, logs |
-| "The key is in `~/secrets.txt`" | The agent runs `cat` and it is in the context anyway |
-| `export API_KEY=…` | Shell history, `env`, the agent's context |
-
-`bestow` closes that gap with one rule: **the agent gets a pipe, never the value.**
-
-## How it works
-
-```bash
+```sh
 bestow github-token | gh auth login --with-token
 ```
 
-```mermaid
-sequenceDiagram
-    participant A as AI agent
-    participant B as bestow
-    participant U as You (popup)
-    participant C as gh auth login
-    A->>B: bestow github-token | gh …
-    B->>B: stdout is a pipe? read the full command line
-    B->>U: "An agent is asking for a secret" + exact command
-    U-->>B: types the token (masked)
-    B->>C: token via the pipe only
-    C-->>A: "Logged in" (no token)
-```
+github-token is a label. The token itself never goes in the command. Works on your Mac without a phone. When unpaired, bestow makes no network requests. The receiving command and custom providers can connect independently.
 
-1. `bestow` refuses to run unless its stdout is a **pipe**. Run alone, an agent's output is captured to a file, so the value would land in the context. That is refused.
-2. It reads the parent shell's command line and shows **the whole pipeline** in the popup, so you see exactly who receives the secret.
-3. You type the value into a masked field. It is written to the pipe and never printed.
+## Install the macOS CLI
 
-### Risky commands get a warning first
+Copy this request into Claude Code, Codex or another coding agent.
 
-If the value would end up visible, for example piped into `cat`, `tee`, `base64`, or captured with `$(…)`, a warning appears **before** the input box. The default button is **Deny**.
-
-<img src="docs/img/popup-warning.png" width="300" alt="Warning: the receiving command 'cat' can print the value">
-
-### sudo, git and ssh passwords: `bestow-askpass`
-
-`sudo`, `git` and `ssh` ask on the terminal, not stdin. They all support an *askpass* program. Point them at `bestow-askpass`:
-
-```bash
-SUDO_ASKPASS="$(command -v bestow-askpass)" sudo -A brew services restart postgresql
-GIT_ASKPASS="$(command -v bestow-askpass)" git push
-SSH_ASKPASS="$(command -v bestow-askpass)" SSH_ASKPASS_REQUIRE=force ssh host uptime
-```
-
-<img src="docs/img/askpass-sudo.png" width="520" alt="bestow-askpass popup for sudo, showing the command">
-
-- Your password goes only to `sudo` / `git` / `ssh`.
-- If git asks for a username and a password, you get two popups. The username field is not masked.
-- Run directly from a shell, `bestow-askpass` refuses. Called by a program other than sudo/ssh/git, it shows a warning first.
-
-## Install
-
-### Fastest: let your agent do it
-
-Paste this into Claude Code, Codex, Gemini CLI or any other coding agent:
+**Official signed release (recommended)**
 
 ```text
-Install bestow by following https://raw.githubusercontent.com/deepnwide/bestow/main/INSTALL.md
+Install bestow on my Mac using the official signed release. Verify SHA-256, the Simhong signature and Apple notarization. Stop if unavailable or verification fails. Ask before replacing files, changing PATH or building from source. Run bestow demo | wc -c and let me enter a dummy value. Do not pair a phone.
+https://github.com/deepnwide/bestow/releases
+https://github.com/deepnwide/bestow/blob/main/INSTALL.md
 ```
 
-The agent checks for Rust, installs the binaries, puts the skill in its own skills folder, and runs a test popup with you. See [the steps it follows](INSTALL.md).
+<details>
+<summary>Ask the agent to build from source instead</summary>
 
-### Manual install
-
-> **Requirements:** macOS, Rust 1.85+ (`brew install rustup && rustup default stable`).
-
-**1. Install the binaries**
-
-```bash
-cargo install --git https://github.com/deepnwide/bestow --locked
-command -v bestow bestow-askpass   # both should be found (in ~/.cargo/bin)
+```text
+Build and install bestow from the official repository on my Mac. Show me the commit for review. Ask before running build scripts, installing dependencies, replacing files or changing PATH. Use the source installer in that commit’s INSTALL.md. Run bestow demo | wc -c with my dummy input. Do not pair a phone.
+https://github.com/deepnwide/bestow/blob/main/INSTALL.md
 ```
 
-**2. Teach your agent (skill)**
+</details>
 
-The skill tells the agent when and how to use `bestow`. Only its short description is loaded until it is needed. Pick the line for your agent:
+### [Release](https://github.com/deepnwide/bestow/releases)
 
-```bash
-# Claude Code
-mkdir -p ~/.claude/skills/bestow && curl -fsSL https://raw.githubusercontent.com/deepnwide/bestow/main/skills/bestow/SKILL.md -o ~/.claude/skills/bestow/SKILL.md
+We recommend the signed CLI from the official bestow release.
 
-# Codex, Gemini CLI, Antigravity, GitHub Copilot, OpenCode, Cursor, Windsurf, Amp
-mkdir -p ~/.agents/skills/bestow && curl -fsSL https://raw.githubusercontent.com/deepnwide/bestow/main/skills/bestow/SKILL.md -o ~/.agents/skills/bestow/SKILL.md
+Download the macOS tar.gz for your chip and SHA256SUMS to ~/Downloads. Review the matching release tag and run this in its checkout. Replace vX.Y.Z with the downloaded tag. The installer checks SHA-256, the Developer ID signature and Apple notarization.
+
+```sh
+python3 -I scripts/install-cli.py release ~/Downloads vX.Y.Z
 ```
+
+### Build from source
+
+Install Xcode Command Line Tools and stable Rust. Review the commit and use a clean checkout. Local builds lack a distribution signature and notarization. bestow goes in ~/.local/bin. Existing files are preserved.
+
+```sh
+python3 -I scripts/install-cli.py source
+```
+
+[INSTALL.md](INSTALL.md) · [SKILL.md](skills/bestow/SKILL.md)
+
+```sh
+export PATH="$HOME/.local/bin:$PATH"
+bestow --version
+bestow --help
+```
+
+### Test locally
+
+```sh
+bestow demo | wc -c
+```
+
+Enter abc in the Mac prompt. The terminal should show a byte count of 3.
+
+## Update a secret
+
+Use `bestow <id> | command` to enter a secret on your phone or Mac without sending it directly to the AI. Check the receiving program and arguments. The shell starts that program immediately. It can show output to the agent or act on empty input after denial. Use a tool that keeps stdin private.
+
+```sh
+bestow github-token | gh auth login --with-token
+bestow registry | docker login --username USER --password-stdin
+```
+
+Use `--` for updates that must wait for approval. bestow starts the program after approval and suppresses its stdout and stderr. Neither form requires administrator setup for ordinary CLIs.
+
+Use `env-login` to update both fields together. Check the path and both key names. The phone shows separate username and password fields. For a single key, use `env-file`. Run `bestow --version` to check the build.
+
+```sh
+bestow login -- env-login .env USERNAME PASSWORD
+bestow deploy-key -- env-file .env API_KEY
+bestow deploy-key -- gh secret set API_KEY --repo OWNER/REPO
+bestow worker-key -- wrangler secret put API_KEY --name WORKER
+bestow github-token -- gh auth login --with-token
+```
+
+## Optional phone approval
+
+Away from your Mac? Pair the optional bestow app for iOS or Android to review commands and enter values remotely. Skip this step to keep using the Mac prompt.
+
+Each computer uses one phone. Confirming a replacement on both devices disconnects the old phone. Cancelling keeps the old connection.
+
+```sh
+bestow pair
+```
+
+Run this command on your Mac. Scan the private QR code shown on the Mac with bestow. Confirm on both devices only if all six digits match.
+
+<details>
+<summary>Ask your agent to start pairing</summary>
+
+```text
+Use my installed bestow CLI. Check bestow --help for phone support, then run bestow pair on my Mac. I will scan and confirm both codes myself. Never capture the QR, codes or secrets.
+```
+
+</details>
+
+## Trust and storage
+
+The value stays out of normal bestow output. A recipient can store or log what it receives. A .env file is plaintext and anyone with read access can read it later. Review paths carefully, especially for local tools and wrappers. bestow preserves your project and CLI login. It does not protect against malware running as your account.
+
+For sudo run `bestow mac-admin -- sudo /usr/bin/command args`. The system asks for a password through bestow only when needed. A pipe to `sudo -S` cannot be verified on macOS.
+
+For supported Apple system prompts point the askpass variable at `bestow`. It refuses unverifiable callers and incomplete commands. External providers can be set with `BESTOW_PROVIDER` or a user config. Confirm new or changed providers on the Mac.
+
+[Security](docs/security-model.md) · [Providers](docs/provider.md) · [Security reports](SECURITY.md)
 
 <details>
 <summary>Skill folders per agent (from each vendor's docs)</summary>
@@ -130,75 +146,9 @@ mkdir -p ~/.agents/skills/bestow && curl -fsSL https://raw.githubusercontent.com
 
 </details>
 
-Any other agent: paste [`skills/bestow/SKILL.md`](skills/bestow/SKILL.md) into its instructions file (for example `AGENTS.md`).
-
-**3. Try it**
-
-```bash
-bestow demo | wc -c
-```
-
-Type anything in the popup. You see only the character count.
-
-## Usage
-
-| Consumer reads the secret from | Pattern |
-|---|---|
-| stdin | `bestow <id> \| <command> --password-stdin` |
-| a file path | `<command> --password-file <(bestow <id>)` |
-| a terminal prompt (sudo, git, ssh) | `SUDO_ASKPASS=… sudo -A …` (see above) |
-
-Options:
-
-| Option | Meaning |
-|---|---|
-| `--newline` | Append `\n` (for consumers that read a line) |
-| `BESTOW_LANG=en\|ko\|ja\|zh` | Force the popup language (default: your macOS language) |
-
-Typical one-time setups that read from stdin:
-
-```bash
-bestow github-token | gh auth login --with-token
-bestow ghcr-token   | docker login ghcr.io -u USER --password-stdin
-```
-
-### Providers: answer from somewhere else
-
-By default the value is typed in a macOS popup. A *provider* is a program that answers instead, for example on your phone. Set `BESTOW_PROVIDER=/path/to/provider` or `provider = …` in `~/.config/bestow/config`. The agent still uses `bestow <id> | <command>`. See the [provider protocol](docs/provider.md).
-
-## Security model
-
-**What bestow guarantees**
-
-- The value is never written to bestow's stdout unless that stdout is a pipe.
-- There is no command to read a value back. bestow stores nothing.
-- Every use needs your approval in a popup that shows the full command.
-
-**What it does not protect against**
-
-- **You approving a bad command.** The popup is the safety check. Read it. Warnings catch common leaks (`| cat`, `$(…)`), not every possible one.
-- **The receiving program printing the value later**, for example `gh auth token`.
-- **A malicious program with the same name as sudo/git/ssh.** `bestow-askpass` checks the caller by name, and the popup shows the caller's command line.
-- **Anything already running as your user** that can read process memory.
-
-Full threat model: [docs/security-model.md](docs/security-model.md). See [SECURITY.md](SECURITY.md) to report a vulnerability.
-
-## Status and roadmap
-
-`bestow` is early (v0.1). Tested on macOS with Claude Code.
-
-- [x] `bestow <id> | cmd` with popup approval
-- [x] Warnings for `$(…)` and printing consumers
-- [x] `bestow-askpass` for sudo / git / ssh
-- [x] English, Korean, Japanese and Simplified Chinese, following the system language
-- [ ] `bestow exec <id> --env NAME -- cmd` for tools that read environment variables, with output masking
-- [ ] Approve from your phone (iOS / Android) with end-to-end encryption
-- [ ] Windows and Linux
-- [ ] Browser extension for web logins
-
 ## Related
 
-- [psst](https://github.com/Michaelliv/psst): a local secrets vault for agents that injects secrets as environment variables. It stores secrets and needs no approval per use. bestow stores nothing and asks every time.
+- [psst](https://github.com/Michaelliv/psst): a local secrets vault for agents that injects secrets as environment variables. It stores secrets and needs no approval per use. bestow asks for input each time and can update a file when explicitly requested.
 
 ## Contributing
 
