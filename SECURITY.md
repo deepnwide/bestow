@@ -1,6 +1,6 @@
 # Security Policy
 
-bestow exists to keep secrets out of an AI agent's context. A way for an agent to obtain a value that the user typed is a security bug.
+bestow lets you enter a value without sending it directly to the AI. Please report unintended disclosure by bestow or delivery to a different recipient than the one reviewed. A shell receiver controls its own output, and an agent may read files it has permission to access later.
 
 The full threat model, including the relay server and phone apps, is in [docs/security-model.md](docs/security-model.md).
 
@@ -27,9 +27,9 @@ You will get a reply within 7 days. Once fixed, the advisory will be published w
 ## In scope
 
 - Getting the value into the agent's context without the user approving a command that visibly prints it.
-- Bypassing the "stdout must be a pipe" check.
-- Bypassing the warning for `$(…)` or printing consumers in a way the popup does not show.
-- `bestow-askpass` answering a caller that should be refused.
+- Sending values to captured stdout or an unapproved recipient.
+- Changing an approved recipient, file, key or command without another review.
+- `bestow` answering a caller that should be refused.
 
 ## Out of scope
 

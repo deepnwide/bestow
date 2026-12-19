@@ -1,11 +1,21 @@
 //! bestow 공통: 언어, 프로세스 정보, 명령 분석, 문구, macOS 팝업.
 
+#[cfg(target_os = "macos")]
+pub mod admin;
+mod dotenv;
+mod github;
+#[cfg(all(feature = "phone", target_os = "macos"))]
+pub mod phone;
+pub mod pipe;
 pub mod protocol;
 pub mod provider;
+pub mod recipient;
+mod trust;
 
 use std::os::unix::fs::FileTypeExt;
 use std::process::{Command, exit};
 
+pub const CLI_VERSION: &str = env!("BESTOW_VERSION");
 pub const MAX_SHOWN: usize = 800;
 pub const DIALOG_TIMEOUT_SECS: u32 = 120;
 
@@ -192,7 +202,7 @@ pub fn extract_eval(raw: &str) -> Option<String> {
 // ───────────── 명령 분석 ─────────────
 
 /// 값을 그대로 출력할 수 있는 소비자.
-const PRINTERS: &[&str] = &[
+pub(crate) const PRINTERS: &[&str] = &[
     "cat", "tee", "echo", "printf", "base64", "xxd", "od", "hexdump", "head", "tail", "less",
     "more", "strings", "rev", "tr", "sed", "awk", "grep", "pbcopy",
 ];
@@ -316,7 +326,7 @@ pub fn truncate(s: &str, n: usize) -> String {
 
 /// `bestow` 팝업 문구: (입력창 본문, 경고창 본문 — 없으면 빈 문자열)
 pub fn bestow_texts(lang: Lang, id: &str, pipeline: &str) -> (String, String) {
-    let shown = truncate(pipeline, MAX_SHOWN);
+    let shown = pipeline;
     let warns = warnings(lang, pipeline);
     let cmd_label = cmd_label(lang);
     let warning = if warns.is_empty() {
@@ -374,7 +384,7 @@ pub fn is_username_question(q: &str) -> bool {
     q.starts_with("username") || q.starts_with("user name") || q.starts_with("login:")
 }
 
-/// `bestow-askpass` 팝업 문구: (입력창 본문, 경고창 본문, 입력값 가림 여부)
+/// `bestow` 팝업 문구: (입력창 본문, 경고창 본문, 입력값 가림 여부)
 pub fn askpass_texts(
     lang: Lang,
     question: &str,
@@ -383,12 +393,12 @@ pub fn askpass_texts(
     outer: Option<&str>,
 ) -> (String, String, bool) {
     let who = display_caller(caller);
-    let caller_shown = truncate(caller_cmd, MAX_SHOWN / 2);
+    let caller_shown = caller_cmd;
     // 에이전트 명령이 요청 프로그램 명령을 포함하면(sudo -A … 등) 한 번만 보여준다.
     let outer = outer.filter(|o| !o.trim().is_empty());
     let detail = match outer {
         Some(o) if o.contains(caller_cmd.trim()) => {
-            format!("{}:\n{}", cmd_label(lang), truncate(o, MAX_SHOWN / 2))
+            format!("{}:\n{}", cmd_label(lang), o)
         }
         Some(o) => format!(
             "{}:\n{caller_shown}\n\n{}:\n{}",
@@ -399,7 +409,7 @@ pub fn askpass_texts(
                 "エージェントが実行したコマンド",
                 "代理执行的命令"
             ),
-            truncate(o, MAX_SHOWN / 2)
+            o
         ),
         None => format!("{}:\n{caller_shown}", requester_label(lang)),
     };
@@ -445,7 +455,7 @@ pub fn askpass_texts(
         format!(
             "{head}: {caller}\n{body}\n\n{}:\n{}",
             requester_label(lang),
-            truncate(caller_cmd, MAX_SHOWN)
+            caller_cmd
         )
     };
     (message, warning, !is_username_question(question))
@@ -464,7 +474,21 @@ pub struct Prompt<'a> {
 
 /// macOS 팝업으로 값을 받는다. 문구·버튼은 argv로 넘겨 AppleScript 주입을 막는다.
 pub fn ask(lang: Lang, p: &Prompt) -> Result<String, String> {
-    let t = DIALOG_TIMEOUT_SECS;
+    let out = popup_command(lang, p)
+        .output()
+        .map_err(|e| format!("osascript: {e}"))?;
+    popup_result(lang, out)
+}
+
+fn popup_command(lang: Lang, p: &Prompt) -> Command {
+    popup_for(lang, p, false)
+}
+
+fn popup_for(lang: Lang, p: &Prompt, login: bool) -> Command {
+    timed_popup(lang, p, login, DIALOG_TIMEOUT_SECS)
+}
+
+fn timed_popup(lang: Lang, p: &Prompt, login: bool, t: u32) -> Command {
     let script = format!(
         "on run argv\n\
          set bContinue to item 5 of argv\n\
@@ -476,8 +500,13 @@ pub fn ask(lang: Lang, p: &Prompt) -> Result<String, String> {
          buttons {{bContinue, bReject}} default button bReject cancel button bReject giving up after {t}\n\
          if gave up of a then error \"timeout\" number 1001\n\
          end if\n\
+         if item 8 of argv is not \"\" then\n\
+         set u to display dialog ((item 1 of argv) & return & (item 8 of argv)) default answer \"\" buttons {{bReject, bEnter}} default button bEnter cancel button bReject with title \"bestow\" giving up after {t}\n\
+         if gave up of u then error \"timeout\" number 1001\n\
+         if (text returned of u contains linefeed) or (text returned of u contains return) then error number -128\n\
+         end if\n\
          if (item 3 of argv) is \"1\" then\n\
-         set r to display dialog (item 1 of argv) default answer \"\" with hidden answer \
+         set r to display dialog ((item 1 of argv) & (item 9 of argv)) default answer \"\" with hidden answer \
          buttons {{bReject, bEnter}} default button bEnter cancel button bReject \
          with title \"bestow\" with icon caution giving up after {t}\n\
          else\n\
@@ -486,11 +515,13 @@ pub fn ask(lang: Lang, p: &Prompt) -> Result<String, String> {
          with title \"bestow\" with icon note giving up after {t}\n\
          end if\n\
          if gave up of r then error \"timeout\" number 1001\n\
+         if item 8 of argv is not \"\" then return (text returned of u) & linefeed & (text returned of r)\n\
          return text returned of r\n\
          end run"
     );
-    let out = Command::new("/usr/bin/osascript")
-        .arg("-e")
+    let mut cmd = Command::new("/usr/bin/osascript");
+    cmd.env_clear().env("PATH", "/usr/bin:/bin");
+    cmd.arg("-e")
         .arg(script)
         .arg(p.message)
         .arg(p.warning)
@@ -504,8 +535,24 @@ pub fn ask(lang: Lang, p: &Prompt) -> Result<String, String> {
         .arg(lang.t("그래도 계속", "Continue anyway", "それでも続行", "仍然继续"))
         .arg(lang.t("거부", "Deny", "拒否", "拒绝"))
         .arg(lang.t("입력", "Enter", "入力", "输入"))
-        .output()
-        .map_err(|e| format!("osascript: {e}"))?;
+        .arg(if login {
+            lang.t("아이디", "Username", "ユーザー名", "用户名")
+        } else {
+            ""
+        })
+        .arg(if login {
+            lang.t("\n비밀번호", "\nPassword", "\nパスワード", "\n密码")
+        } else {
+            ""
+        });
+    cmd
+}
+
+fn popup_result(lang: Lang, out: std::process::Output) -> Result<String, String> {
+    timed_popup_result(lang, out, DIALOG_TIMEOUT_SECS)
+}
+
+fn timed_popup_result(lang: Lang, out: std::process::Output, t: u32) -> Result<String, String> {
     if !out.status.success() {
         let err = String::from_utf8_lossy(&out.stderr);
         return Err(if err.contains("(-128)") {
@@ -524,11 +571,8 @@ pub fn ask(lang: Lang, p: &Prompt) -> Result<String, String> {
                 Lang::Zh => format!("{t} 秒内没有输入，已取消"),
             }
         } else {
-            format!(
-                "{}: {}",
-                lang.t("팝업 오류", "Popup error", "ポップアップエラー", "弹窗错误"),
-                err.trim()
-            )
+            lang.t("팝업 오류", "Popup error", "ポップアップエラー", "弹窗错误")
+                .into()
         });
     }
     let mut v = String::from_utf8(out.stdout).map_err(|_| {
@@ -556,9 +600,43 @@ pub fn ask(lang: Lang, p: &Prompt) -> Result<String, String> {
     Ok(v)
 }
 
+pub fn valid_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= 64
+        && id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[cfg(target_os = "macos")]
+    #[ignore = "compile the dialog in a local AppleScript environment"]
+    fn dialog_compiles() {
+        let cmd = popup_for(
+            Lang::En,
+            &Prompt {
+                message: "test",
+                warning: "",
+                hidden: true,
+            },
+            true,
+        );
+        let dir = std::env::temp_dir().join(format!("bestow-dialog-{}", std::process::id()));
+        std::fs::create_dir(&dir).unwrap();
+        let status = std::process::Command::new("/usr/bin/osacompile")
+            .arg("-o")
+            .arg(dir.join("dialog.scpt"))
+            .arg("-e")
+            .arg(cmd.get_args().nth(1).unwrap())
+            .status()
+            .unwrap();
+        std::fs::remove_dir_all(dir).unwrap();
+        assert!(status.success());
+    }
 
     #[test]
     fn parses_apple_languages() {

@@ -1,9 +1,9 @@
 [package]
 name = "bestow"
-version = "0.1.0"
+version = "1.0.0"
 edition = "2024"
 rust-version = "1.85"
-description = "Let AI agents use your secrets without ever seeing them: type once in a popup, piped straight to the command."
+description = "A macOS CLI that passes passwords and tokens to commands through stdin, with optional phone approval."
 license = "Apache-2.0"
 repository = "https://github.com/deepnwide/bestow"
 readme = "README.md"
@@ -19,10 +19,20 @@ default = ["phone"]
 # Phone approval through the relay (pairing, sealed messages).
 # Build without it for a zero-dependency, popup-only bestow:
 #   cargo install --git https://github.com/deepnwide/bestow --no-default-features
-phone = ["dep:serde"]
+phone = ["dep:serde", "dep:serde_json", "dep:base64", "dep:hpke", "dep:p256", "dep:hmac", "dep:sha2", "dep:rand_core"]
 
 [dependencies]
+serde_json = { version = "1", optional = true }
+base64 = { version = "0.22", optional = true }
+hpke = { version = "0.13", default-features = false, features = ["alloc", "p256"], optional = true }
+p256 = { version = "0.13", default-features = false, features = ["ecdsa"], optional = true }
+hmac = { version = "0.12", optional = true }
+sha2 = { version = "0.10", optional = true }
+rand_core = { version = "0.9", features = ["os_rng"], optional = true }
 serde = { version = "1", features = ["derive"], optional = true }
 
 [dev-dependencies]
 serde_json = "1"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+libc = "0.2"

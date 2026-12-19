@@ -1,26 +1,16 @@
 # Provider protocol (v1)
 
-By default, `bestow` and `bestow-askpass` ask for the value with a macOS popup.
+By default, `bestow` asks for the value with a macOS popup.
 A **provider** is an external program that answers instead: for example one that
 asks on your phone, or one that shows a different UI.
 
-The agent-facing interface does not change. It is still `bestow <id> | <command>`
-and `bestow-askpass`.
-
 ## Choosing a provider
 
-The first match wins:
+By default bestow uses its own popup and any confirmed phone. A provider controls the input screen and can read everything entered into it. Treat it as trusted software. An administrator can provision `/private/etc/bestow/config` containing `provider = /absolute/path` and `/private/etc/bestow/allow` containing `provider SHA256 /absolute/path`. Use a lowercase hex digest. All paths and parents must be canonical, root-owned and not writable by group or others. A separate `receiver SHA256 /absolute/path` entry permits a custom stdin consumer. Never authorize an interpreter or a tool that reads untrusted scripts.
 
-1. Environment variable `BESTOW_PROVIDER=/path/to/provider`
-2. Config file `~/.config/bestow/config` (or `$XDG_CONFIG_HOME/bestow/config`):
+An installed administrator policy takes precedence. Otherwise set `BESTOW_PROVIDER` to an absolute path, or put `provider = /absolute/path` in `~/.config/bestow/config` (or `$XDG_CONFIG_HOME/bestow/config`). The environment setting wins. `~/` expands against the OS account directory. `popup` selects the built-in flow, including a previously paired phone. Leave both unset for the default.
 
-   ```ini
-   provider = /usr/local/bin/bestow-remote
-   ```
-
-3. None: the built-in macOS popup.
-
-`provider = popup` (or `BESTOW_PROVIDER=popup`) forces the built-in popup. `~/` is expanded.
+On first use or a change of path or SHA-256, confirm the external provider in a separate Mac dialog before it receives any request. Cancel or timeout stops delivery. Local config and executable files must belong to the current user or root and disallow group and other writes. Providers run with a clean environment from the filesystem root. The local trust record in `~/.bestow-trust` contains executable paths and digests. A process with the same account can modify it. Use only trusted providers that display each request, its warnings and its full destination and require explicit approval.
 
 ## Calling convention
 
@@ -30,17 +20,16 @@ bestow runs the provider **without arguments**, then:
 |---|---|---|
 | stdin | bestow → provider | One line of JSON (the request), then EOF |
 | stdout | provider → bestow | The secret value. One trailing `\n` is removed |
-| stderr | provider → bestow | Error details, shown to the user when the exit code is not 0/10/11 |
+| stderr | provider → bestow | Discarded |
 
 | Exit code | Meaning |
 |---|---|
 | `0` | Value on stdout (must not be empty) |
 | `10` | The user denied the request |
 | `11` | No answer in time |
-| anything else | Error: bestow prints the provider path, the code and stderr |
+| anything else | Generic localized error |
 
-bestow only writes the value to its own stdout after the provider exits with `0`.
-bestow's stdout checks (pipe only) happen **before** the provider is called.
+The approved target receives the value only after exit 0. The wire name `pipe` covers both shell pipelines and direct delivery.
 
 ## Request JSON
 
@@ -50,7 +39,7 @@ bestow's stdout checks (pipe only) happen **before** the provider is called.
   "kind": "pipe",
   "id": "github-token",
   "question": null,
-  "command": "bestow github-token | gh auth login --with-token",
+  "command": "/usr/local/bin/gh auth login --with-token",
   "caller": null,
   "hidden": true,
   "lang": "en",
@@ -64,11 +53,11 @@ bestow's stdout checks (pipe only) happen **before** the provider is called.
 | Field | Type | Meaning |
 |---|---|---|
 | `version` | number | Protocol version, currently `1` |
-| `kind` | `"pipe"` \| `"askpass"` | `bestow <id> \| cmd`, or a sudo/git/ssh askpass request |
+| `kind` | `"pipe"` \| `"askpass"` | A shell pipeline, `bestow <id> -- cmd`, or a sudo/git/ssh askpass request |
 | `id` | string \| null | The `<id>` for `pipe` |
 | `question` | string \| null | The caller's prompt for `askpass`, e.g. `"Password:"` |
-| `command` | string | The command line the agent ran (may contain newlines) |
-| `caller` | string \| null | For `askpass`: `"sudo"`, `"git"`, `"ssh"`, or an unknown program name |
+| `command` | string | The reviewed destination and complete command |
+| `caller` | string \| null | For `askpass`: `"sudo"`, `"git"`, `"ssh"` |
 | `hidden` | bool | `false` when the question asks for a username: show the input unmasked |
 | `lang` | `"en"` \| `"ko"` \| `"ja"` \| `"zh"` | The user's language |
 | `message` | string | Localized text for the input screen (same as the macOS popup) |
@@ -80,32 +69,4 @@ New fields may be added in later versions. Providers must ignore unknown fields.
 
 ## Security notes
 
-- A provider **returns** a value. It never receives a secret from bestow. If an
-  agent sets `BESTOW_PROVIDER` to a program of its own, that program can only
-  make up a value. It cannot learn what the user would have typed.
-- A provider must not print the value anywhere other than its stdout, and must
-  not log it.
-- Show `command` and `warning` to the user. They are the only information the
-  user has to decide.
-- `host` and `command` describe the user's machine and work. A provider that
-  sends them over the network must encrypt them end to end.
-
-## Minimal example
-
-```sh
-#!/bin/sh
-# Test provider: reads the request and answers with a fixed value.
-req=$(cat)
-printf '%s\n' "$req" > /tmp/last-request.json   # for debugging only, never in production
-printf 'value-from-provider\n'
-```
-
-```bash
-BESTOW_PROVIDER=./my-provider.sh bestow demo | wc -c   # prints 19
-```
-
-## Library
-
-The `bestow` crate exposes the same types for Rust providers:
-`bestow::provider::{Request, Kind, run_provider, obtain}`, plus `bestow::ask`
-for the built-in popup.
+Never log the request or value. Display the full command and warnings, deny by default, and encrypt any remote communication end to end. A provider can replace the input UI, so a compromised provider could phish a user.

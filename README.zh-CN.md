@@ -2,10 +2,7 @@
 
 # bestow
 
-**让 AI 代理使用你的密钥，却永远看不到它。**
-
-密钥只需在弹窗中输入一次，值会通过管道直接交给需要它的命令。<br>
-不进入聊天，不写入文件，也不进入模型的上下文。
+bestow 是一款开源 macOS 命令行工具。AI 执行命令时，在 Mac 弹窗里核对接收程序并输入密码或令牌，bestow 会通过标准输入将其传给该程序。
 
 [![CI](https://github.com/deepnwide/bestow/actions/workflows/ci.yml/badge.svg)](https://github.com/deepnwide/bestow/actions/workflows/ci.yml)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
@@ -14,104 +11,123 @@
 
 [English](README.md) · [한국어](README.ko.md) · [日本語](README.ja.md) · 简体中文
 
-<img src="docs/img/popup.png" width="520" alt="bestow 弹窗：代理正在请求密钥，并显示将接收它的完整命令">
-
 </div>
 
----
+**bestow 1.0.0 · macOS CLI**
 
-## 为什么需要它
-
-Claude Code、Codex 等编程代理经常需要令牌和密码。常见的变通做法都会泄露：
-
-| 常见做法 | 密钥最终所在之处 |
-|---|---|
-| 把密钥粘贴到聊天里 | 模型上下文、对话记录、日志 |
-| “密钥在 `~/secrets.txt` 里” | 代理一 `cat`，它还是进了上下文 |
-| `export API_KEY=…` | shell 历史、`env`、代理的上下文 |
-
-`bestow` 只有一条规则：**给代理的是管道，而不是值。**
-
-## 工作原理
-
-```bash
+```sh
 bestow github-token | gh auth login --with-token
 ```
 
-```mermaid
-sequenceDiagram
-    participant A as AI 代理
-    participant B as bestow
-    participant U as 你 (弹窗)
-    participant C as gh auth login
-    A->>B: bestow github-token | gh …
-    B->>B: stdout 是管道吗？读取完整命令行
-    B->>U: “代理正在请求一个密钥” + 将要执行的命令
-    U-->>B: 输入令牌 (已遮蔽)
-    B->>C: 仅通过管道传递令牌
-    C-->>A: "Logged in" (不含令牌)
-```
+github-token 是请求的名称。不要把令牌本身写入命令。 只用 Mac 即可。未配对时 bestow 不会发起网络请求。接收命令和自行配置的输入程序可独立联网。
 
-1. 只有当 stdout 是**管道**时，`bestow` 才会运行。代理单独运行它时，输出会被捕获到文件中，值就会进入上下文，因此会被拒绝。
-2. 它读取父 shell 的命令行，并在弹窗中显示**整条管道命令**，让你清楚看到谁会收到密钥。
-3. 你在遮蔽的输入框中输入值，它只会写入管道，不会打印出来。
+## 安装 macOS CLI
 
-### 危险命令会先发出警告
+复制下面的内容，发给 Claude Code、Codex 或其他编程助手。
 
-如果值可能被显示出来，例如传给 `cat`、`tee`、`base64`，或用 `$(…)` 捕获，会在输入框**之前**先弹出警告。默认按钮是**拒绝**。
-
-<img src="docs/img/popup-warning.png" width="300" alt="警告：接收命令 'cat' 可能会打印该值">
-
-### sudo、git、ssh 密码：`bestow-askpass`
-
-`sudo`、`git`、`ssh` 在终端中询问密码，而不是从 stdin 读取。它们都支持 *askpass* 程序，把它指向 `bestow-askpass` 即可：
-
-```bash
-SUDO_ASKPASS="$(command -v bestow-askpass)" sudo -A brew services restart postgresql
-GIT_ASKPASS="$(command -v bestow-askpass)" git push
-SSH_ASKPASS="$(command -v bestow-askpass)" SSH_ASKPASS_REQUIRE=force ssh host uptime
-```
-
-<img src="docs/img/askpass-sudo.png" width="520" alt="用于 sudo 的 bestow-askpass 弹窗，显示将要执行的命令">
-
-- 密码只会交给 `sudo` / `git` / `ssh`。
-- 如果 git 同时询问用户名和密码，会出现两个弹窗。用户名输入框不遮蔽。
-- 直接在 shell 中运行 `bestow-askpass` 会被拒绝。如果调用方不是 sudo/ssh/git，会先显示警告。
-
-## 安装
-
-### 最快的方式：交给你的代理
-
-把下面这一行粘贴给 Claude Code、Codex、Gemini CLI 或其他编程代理：
+**官方签名版（推荐）**
 
 ```text
-Install bestow by following https://raw.githubusercontent.com/deepnwide/bestow/main/INSTALL.md
+请在 Mac 上安装 bestow 官方签名版。核对 SHA-256、Simhong 签名和 Apple 公证。找不到发布版或验证失败时请停止。替换文件、修改 PATH 或从源码构建前请先询问。运行 bestow demo | wc -c 后由我输入测试值。请勿配对手机。
+https://github.com/deepnwide/bestow/releases
+https://github.com/deepnwide/bestow/blob/main/INSTALL.md
 ```
 
-代理会检查 Rust、安装可执行文件、把技能放进它自己的技能目录，并和你一起弹出测试弹窗。代理遵循的步骤见 [INSTALL.md](INSTALL.md)。
+<details>
+<summary>让 AI 从源码构建</summary>
 
-### 手动安装
-
-> **要求：** macOS，Rust 1.85 及以上 (`brew install rustup && rustup default stable`)
-
-**1. 安装可执行文件**
-
-```bash
-cargo install --git https://github.com/deepnwide/bestow --locked
-command -v bestow bestow-askpass   # 两个都应能找到 (~/.cargo/bin)
+```text
+请从官方仓库源码构建 bestow 并安装到 Mac。先展示提交，运行构建脚本、安装依赖、覆盖文件或修改 PATH 前请先询问。按照该提交的 INSTALL.md 从源码安装，运行 bestow demo | wc -c 后我会自行输入测试值。请勿配对手机。
+https://github.com/deepnwide/bestow/blob/main/INSTALL.md
 ```
 
-**2. 告诉你的代理 (技能)**
+</details>
 
-技能会告诉代理何时、如何使用 `bestow`。平时只加载简短描述，需要时才读取正文。选择与你的代理对应的那一行：
+### [安装发布版](https://github.com/deepnwide/bestow/releases)
 
-```bash
-# Claude Code
-mkdir -p ~/.claude/skills/bestow && curl -fsSL https://raw.githubusercontent.com/deepnwide/bestow/main/skills/bestow/SKILL.md -o ~/.claude/skills/bestow/SKILL.md
+建议使用 bestow 官方发布的签名版 CLI。
 
-# Codex, Gemini CLI, Antigravity, GitHub Copilot, OpenCode, Cursor, Windsurf, Amp
-mkdir -p ~/.agents/skills/bestow && curl -fsSL https://raw.githubusercontent.com/deepnwide/bestow/main/skills/bestow/SKILL.md -o ~/.agents/skills/bestow/SKILL.md
+将适合 Mac 芯片的 tar.gz 和 SHA256SUMS 下载到 ~/Downloads。核对下载的版本标签，在该标签对应的源码目录下运行。 将 vX.Y.Z 替换为下载的版本标签。安装工具会验证 SHA-256、Developer ID 签名和 Apple 公证。
+
+```sh
+python3 -I scripts/install-cli.py release ~/Downloads vX.Y.Z
 ```
+
+### 从源码构建
+
+需要 Xcode 命令行工具和稳定版 Rust。检查要构建的提交，在没有本地修改的源码目录运行。自行构建的程序没有分发签名和公证。 bestow 会安装到 ~/.local/bin，不会覆盖已有文件。
+
+```sh
+python3 -I scripts/install-cli.py source
+```
+
+[INSTALL.md](INSTALL.md) · [SKILL.md](skills/bestow/SKILL.md)
+
+```sh
+export PATH="$HOME/.local/bin:$PATH"
+bestow --version
+bestow --help
+```
+
+### 在 Mac 上试用
+
+```sh
+bestow demo | wc -c
+```
+
+在 Mac 弹窗中输入 abc，终端应显示字节数 3。
+
+## 更新密钥
+
+基本用法为 `bestow <id> | 命令`。在手机或 Mac 上核对接收程序和参数后输入，无需把原文直接发给 AI。右侧命令立即启动，拒绝时会收到空输入。AI 可以看到其输出，请使用不会打印输入值的程序。
+
+```sh
+bestow github-token | gh auth login --with-token
+bestow registry | docker login --username USER --password-stdin
+```
+
+需要等到批准后才执行的更新请使用 `--`。bestow 会在批准后启动程序，并丢弃标准输出和错误输出。两种方式使用普通 CLI 都无需管理员配置。
+
+用 `env-login` 同时更新用户名和密码。请在手机上核对文件路径和两个键名，再分别填写。只更新一个键时使用 `env-file`。运行 `bestow --version` 查看构建版本。
+
+```sh
+bestow login -- env-login .env USERNAME PASSWORD
+bestow deploy-key -- env-file .env API_KEY
+bestow deploy-key -- gh secret set API_KEY --repo OWNER/REPO
+bestow worker-key -- wrangler secret put API_KEY --name WORKER
+bestow github-token -- gh auth login --with-token
+```
+
+## 手机批准（可选）
+
+离开 Mac 时也想确认命令并输入内容，可以配对 iOS 或 Android 版 bestow。只在 Mac 上使用时请跳过这一步。
+
+每台电脑只能配对一部手机。双端确认新手机后会断开旧手机。取消更换会保留原连接。
+
+```sh
+bestow pair
+```
+
+在 Mac 上运行上述命令，用 bestow 扫描 Mac 显示的私人配对二维码。仅在六位数字完全一致时才在两端确认。
+
+<details>
+<summary>让 AI 开始配对</summary>
+
+```text
+请先用 bestow --help 检查已安装的 CLI 是否支持手机配对，再在 Mac 上运行 bestow pair。我会自行扫码并在两台设备上核对号码。不要记录二维码、验证码或密钥。
+```
+
+</details>
+
+## 保护范围
+
+正常输出不包含原文。接收程序仍可能自行保存或记录密钥。.env 为明文，有读取权限的程序日后可以读取。请仔细核对本地工具的路径。当前工作目录和登录状态会保留。无法防范同一账户下的恶意程序。
+
+请使用 `bestow mac-admin -- sudo /usr/bin/命令 参数`。macOS 无法验证 `sudo -S` 的管道接收方。只有 sudo 要求密码时，bestow 才会请求输入。
+
+可为受支持的 Apple 系统程序设置 `bestow`。无法验证调用者或完整命令时会拒绝请求。可用 `BESTOW_PROVIDER` 或用户配置指定外部输入程序。首次使用或程序变更时须在 Mac 上确认。
+
+[Security](docs/security-model.md) · [Providers](docs/provider.md) · [Security reports](SECURITY.md)
 
 <details>
 <summary>各代理的技能目录 (来自各厂商文档)</summary>
@@ -130,75 +146,9 @@ mkdir -p ~/.agents/skills/bestow && curl -fsSL https://raw.githubusercontent.com
 
 </details>
 
-其他代理：把 [`skills/bestow/SKILL.md`](skills/bestow/SKILL.md) 的内容粘贴到它的指令文件中 (例如 `AGENTS.md`)。
-
-**3. 试一试**
-
-```bash
-bestow demo | wc -c
-```
-
-在弹窗中随便输入些内容，你只会看到字符数。
-
-## 用法
-
-| 接收命令从哪里读取密钥 | 写法 |
-|---|---|
-| stdin | `bestow <id> \| <命令> --password-stdin` |
-| 文件路径 | `<命令> --password-file <(bestow <id>)` |
-| 终端提示 (sudo, git, ssh) | `SUDO_ASKPASS=… sudo -A …` (见上文) |
-
-选项：
-
-| 选项 | 含义 |
-|---|---|
-| `--newline` | 末尾追加 `\n` (适用于按行读取的命令) |
-| `BESTOW_LANG=en\|ko\|ja\|zh` | 固定弹窗语言 (默认：macOS 系统语言) |
-
-从 stdin 读取的典型一次性设置：
-
-```bash
-bestow github-token | gh auth login --with-token
-bestow ghcr-token   | docker login ghcr.io -u USER --password-stdin
-```
-
-### Provider：在别处输入
-
-默认在 macOS 弹窗中输入值。*provider* 是代替弹窗返回值的程序 (例如在手机上输入)。用 `BESTOW_PROVIDER=/路径` 或 `~/.config/bestow/config` 中的 `provider = …` 指定。代理仍然使用 `bestow <id> | <命令>`。详见 [provider 协议](docs/provider.md)。
-
-## 安全模型
-
-**bestow 保证的**
-
-- 除非 stdout 是管道，否则绝不输出值。
-- 没有可以读回值的命令。bestow 不存储任何东西。
-- 每次使用都需要你在显示完整命令的弹窗中批准。
-
-**无法防护的**
-
-- **你批准了一条有问题的命令。** 弹窗就是安全检查，请认真阅读。警告能发现常见的泄露 (`| cat`、`$(…)`)，但不是全部。
-- **接收程序之后再次打印该值**，例如 `gh auth token`。
-- **与 sudo/git/ssh 同名的恶意程序。** `bestow-askpass` 按名称检查调用方，并在弹窗中显示调用方的命令行。
-- **已经以你的用户身份运行、能读取进程内存的程序。**
-
-完整威胁模型：[docs/security-model.md](docs/security-model.md)。如需报告漏洞，请参阅 [SECURITY.md](SECURITY.md)。
-
-## 状态与路线图
-
-`bestow` 处于早期阶段 (v0.1)，已在 macOS 与 Claude Code 上测试。
-
-- [x] 带弹窗批准的 `bestow <id> | cmd`
-- [x] 对 `$(…)` 和会打印的命令发出警告
-- [x] 用于 sudo / git / ssh 的 `bestow-askpass`
-- [x] 英语、韩语、日语、简体中文，跟随系统语言
-- [ ] 面向读取环境变量的工具的 `bestow exec <id> --env NAME -- cmd` (含输出遮蔽)
-- [ ] 通过手机 (iOS / Android) 端到端加密批准
-- [ ] Windows 与 Linux
-- [ ] 用于网页登录的浏览器扩展
-
 ## 相关项目
 
-- [psst](https://github.com/Michaelliv/psst)：面向代理的本地密钥库，以环境变量方式注入密钥。它会存储密钥，每次使用无需批准。bestow 不存储任何东西，每次都会询问。
+- [psst](https://github.com/Michaelliv/psst)：面向代理的本地密钥库，以环境变量方式注入密钥。它会存储密钥，每次使用无需批准。bestow 每次都会请求输入，并可按明确要求更新指定文件。
 
 ## 参与贡献
 
